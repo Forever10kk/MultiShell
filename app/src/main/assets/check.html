@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>环境自检</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:640px;background:#f5f6fa;color:#191e35;padding:24px 20px 40px;font:15px/1.55 system-ui,sans-serif}
+h1{font-size:25px;margin:0 0 8px}
+p,dt,small{color:#616880}
+p{margin:0 0 22px}
+dl{background:#fff;border-radius:20px;margin:12px 0 22px;padding:4px 18px}
+dt{padding-top:13px;font-size:13px}
+dd{margin:4px 0 0;padding-bottom:13px;overflow-wrap:anywhere;font-weight:500}
+dd+dt{border-top:1px solid #edeef5}
+#cookie,#storage{color:#4c49d8;font:600 17px/1.4 monospace;letter-spacing:1px}
+#agent{font:14px/1.55 monospace}
+small{font-size:13px}
+</style>
+<h1>环境自检</h1>
+<p>切换环境后对比以下两组标记。不同环境的标记应该不同，重新打开同一环境时应保持不变。</p>
+<noscript>当前已关闭 JavaScript，无法运行自检。可在编辑环境中开启。</noscript>
+<dl>
+<dt>Cookie 标记</dt><dd id="cookie">—</dd>
+<dt>本地存储标记</dt><dd id="storage">—</dd>
+</dl>
+<dl>
+<dt>User-Agent</dt><dd id="agent">—</dd>
+<dt>语言</dt><dd id="language">—</dd>
+<dt>时区</dt><dd id="timezone">—</dd>
+<dt>屏幕尺寸</dt><dd id="size">—</dd>
+</dl>
+<small>此页面在设备上运行。随机标记仅写入本地测试站点，保留 365 天或直至清除数据。浏览器特征可能在多个环境中相同。</small>
+<script>
+const show = (id, value) => document.getElementById(id).textContent = value;
+const marker = () => crypto.randomUUID().slice(0, 13).toUpperCase();
+const readCookie = () => document.cookie.split('; ').find(s => s.startsWith('check='))?.slice(6);
+try {
+  if (!readCookie()) document.cookie = 'check=' + marker() + '; Max-Age=31536000; Path=/; SameSite=Strict; Secure';
+  show('cookie', readCookie() || '不可用');
+} catch { show('cookie', '不可用'); }
+try {
+  if (!localStorage.check) localStorage.check = marker();
+  show('storage', localStorage.check);
+} catch { show('storage', '不可用'); }
+show('agent', navigator.userAgent);
+show('language', navigator.language);
+show('timezone', Intl.DateTimeFormat().resolvedOptions().timeZone);
+show('size', screen.width + ' × ' + screen.height + ' CSS px');
+</script>
+</html>

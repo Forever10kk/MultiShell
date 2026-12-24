@@ -1,0 +1,10 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">#F5F6FA</item>
+        <item name="android:windowSplashScreenBackground">#F5F6FA</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+    </style>
+    <color name="launcher_bg">#4C4AE7</color>
+</resources>
