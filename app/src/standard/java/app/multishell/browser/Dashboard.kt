@@ -153,12 +153,6 @@ fun Dashboard(library: Library, supported: Boolean, toggleLanguage: () -> Unit,
 }
 
 @Composable
-fun MenuAction(text: String, icon: Glyph, tint: Color = Ink, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(text, color = tint) }, onClick = onClick,
-        leadingIcon = { Mark(icon, tint, 19) })
-}
-
-@Composable
 private fun LaunchCard(profile: Profile, recent: Boolean, start: () -> Unit) {
     val t = LocalWords.current
     BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))

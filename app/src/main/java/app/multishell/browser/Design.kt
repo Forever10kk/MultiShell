@@ -189,3 +189,9 @@ fun LayerArt(modifier: Modifier) {
         }
     }
 }
+
+@Composable
+fun MenuAction(text: String, icon: Glyph, tint: Color = Ink, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(text, color = tint) }, onClick = onClick,
+        leadingIcon = { Mark(icon, tint, 19) })
+}

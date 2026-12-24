@@ -153,7 +153,7 @@ fun RegionChoices(env: Environment, change: (Environment) -> Unit) {
         { when (it) { "" -> system; "+" -> custom; else -> it } }) { pick ->
         if (pick == "+") dialog = "screen" else change(env.copy(size = screens.find { it.label == pick }))
     }
-    Note(t("以 CSS 像素设定网页视口，按比例缩放到当前窗口。", "Viewport in CSS pixels, fitted to the available space."))
+    Note(t("网页默认铺满手机窗口。可在浏览菜单中预览所选 CSS 分辨率。", "Pages fill your window. Use the browser menu to preview the selected CSS resolution."))
     if (dialog.isNotEmpty()) InputDialog(dialog, env, { dialog = "" }) { change(it); dialog = "" }
 }
 

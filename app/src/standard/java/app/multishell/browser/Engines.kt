@@ -24,13 +24,15 @@ import kotlinx.coroutines.*
 import java.io.File
 import java.net.URL
 import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 import javax.net.ssl.HttpsURLConnection
 
 class EnginePackage(val channel: Channel) {
     val abi = Build.SUPPORTED_ABIS.firstOrNull { it == "arm64-v8a" || it == "x86_64" }
     private val version = BuildConfig.VERSION_NAME
     val name = "MultiShell-$version-${channel.fileId}-$abi.apk"
-    val url = "https://github.com/Forever10kk/MultiShell/releases/download/v$version/$name"
+    private val resource = "${channel.fileId}-$abi.zip"
+    val url = "https://github.com/Forever10kk/MultiShell/releases/download/engines-$version/$resource"
 
     fun file(context: Context) = File(context.cacheDir, "engines/$name")
 
@@ -68,7 +70,9 @@ class EnginePackage(val channel: Channel) {
             check(connection.responseCode == 200 && connection.url.protocol == "https")
             val size = connection.contentLengthLong
             check(size in 1..260_000_000L)
-            connection.inputStream.use { input ->
+            ZipInputStream(connection.inputStream.buffered()).use { input ->
+                val entry = requireNotNull(input.nextEntry)
+                check(entry.name == "engine.apk" && entry.size in 1..size)
                 part.outputStream().buffered().use { out ->
                     val bytes = ByteArray(128 * 1024)
                     var count = 0L
@@ -78,15 +82,15 @@ class EnginePackage(val channel: Channel) {
                         val n = input.read(bytes)
                         if (n == -1) break
                         count += n
-                        check(count <= size)
+                        check(count <= entry.size)
                         out.write(bytes, 0, n)
-                        val percent = (100 * count / size).toInt()
+                        val percent = (100 * count / entry.size).toInt()
                         if (last != percent) {
                             last = percent
                             withContext(Dispatchers.Main) { report(percent) }
                         }
                     }
-                    check(count == size)
+                    check(count == entry.size)
                 }
             }
             check(verify(context, part))
@@ -194,7 +198,7 @@ fun Engines(initial: Channel = Channel.C158, close: () -> Unit) {
                 }
                 if (error) Note(t("未能完成，请检查 GitHub 连接、剩余空间和安装权限后重试。", "Check GitHub connectivity, storage and installation permissions."), true)
             }
-            Note(t("从本项目 GitHub 下载签名内核包（约 100–210 MB）。由 Android 确认安装。不同版本可以同时保留，登录数据各自独立。", "Download signed packs from GitHub (100–210 MB). Confirm installation in Android. Versions coexist with separate site data."))
+            Note(t("从本项目 GitHub 下载签名内核包（约 95–155 MB）。由 Android 确认安装。不同版本可以同时保留，登录数据各自独立。", "Download signed packs from GitHub (95–155 MB). Confirm installation in Android. Versions coexist with separate site data."))
             val provider = WebEngine.provider()
             EngineCard("Chromium · WebView", Glyph.GLOBE, provider?.versionName ?: "—") {
                 Note(if (WebEngine.supported()) t("系统提供 · 已就绪", "Provided by Android · Ready")

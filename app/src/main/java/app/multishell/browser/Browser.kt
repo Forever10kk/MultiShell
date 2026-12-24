@@ -1,6 +1,11 @@
 package app.multishell.browser
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.view.View
+import android.widget.FrameLayout
+import kotlin.math.min
+import kotlin.math.roundToInt
 import android.net.http.SslError
 import android.webkit.*
 import android.widget.Toast
@@ -16,8 +21,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -55,6 +58,8 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
     var back by remember { mutableStateOf(false) }
     var forward by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf(false) }
+    val viewport = if (preview) profile.env.size else null
     var editing by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf(TextFieldValue()) }
     val start = target.isEmpty()
@@ -160,6 +165,13 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
                 DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp)) {
                     Text(profile.name, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         fontWeight = FontWeight.Bold, maxLines = 1)
+                    if (profile.env.size != null && !start) {
+                        MenuAction(if (preview) t("适应手机窗口", "Fit phone window")
+                            else t("预览设定分辨率", "Preview resolution") + " · " + profile.env.size.label, Glyph.GLOBE) {
+                            menu = false
+                            preview = !preview
+                        }
+                    }
                     MenuAction(t("环境自检", "Profile check"), Glyph.SHIELD) { menu = false; open(Address.CHECK) }
                     MenuAction(t("查看书签", "Bookmarks"), Glyph.STAR) { menu = false; home() }
                     MenuAction(t("切换环境", "Switch profile"), Glyph.STACK) { menu = false; leave() }
@@ -181,87 +193,77 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
                             history = { previous, next -> back = previous; forward = next },
                             error = { error = if (it) t("网页或内核加载失败。", "Page or engine failed to load.") else null }
                         ))
-                    }.onFailure { android.util.Log.e("MultiShell", "Gecko startup", it) }.getOrNull()
+                    }.onFailure { android.util.Log.e("MultiShell", "Engine startup", it) }.getOrNull()
                 }
                 if (tab == null) LaunchedEffect(Unit) { failed = true }
-                else Viewport(profile.env.size) {
-                    AndroidView(factory = {
-                        secondary = tab
-                        tab.load(target)
-                        tab.view
-                    }, modifier = Modifier.fillMaxSize(), onRelease = {
-                        secondary = null
-                        tab.close()
-                    })
-                }
+                else BrowserSurface(tab.view, viewport, start = {
+                    secondary = tab
+                    tab.load(target)
+                }, release = {
+                    secondary = null
+                    tab.close()
+                })
             } else if (!failed) {
                 val web = remember { runCatching { WebEngine.create(context, profile) }.getOrNull() }
                 if (web == null) {
                     LaunchedEffect(Unit) { failed = true }
                 } else {
-                    Viewport(profile.env.size) {
-                        AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = {
-                            view = web
-                            web.webChromeClient = object : WebChromeClient() {
-                                override fun onProgressChanged(v: WebView, p: Int) {
-                                    if (view === v) progress = p
-                                }
+                    BrowserSurface(web, viewport, start = {
+                        view = web
+                        web.webChromeClient = object : WebChromeClient() {
+                            override fun onProgressChanged(v: WebView, p: Int) {
+                                if (view === v) progress = p
                             }
-                            web.webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
-                                    val block = req.url.scheme != "https"
-                                    if (block && req.isForMainFrame) notice(t("已阻止非 HTTPS 链接", "Blocked a non-HTTPS link"))
-                                    return block
-                                }
-                                override fun shouldInterceptRequest(v: WebView, req: WebResourceRequest) =
-                                    WebEngine.checkResponse(context, req, t.english)
-
-                                override fun onPageStarted(v: WebView, url: String, icon: Bitmap?) {
-                                    if (view !== v) return
-                                    actual = url
-                                    error = null
-                                }
-                                override fun doUpdateVisitedHistory(v: WebView, url: String, reload: Boolean) {
-                                    if (view !== v) return
-                                    actual = url
-                                    back = v.canGoBack()
-                                    forward = v.canGoForward()
-                                }
-                                override fun onPageFinished(v: WebView, url: String) {
-                                    if (view !== v) return
-                                    back = v.canGoBack()
-                                    forward = v.canGoForward()
-                                }
-                                override fun onReceivedError(v: WebView, req: WebResourceRequest, e: WebResourceError) {
-                                    if (req.isForMainFrame && view === v) error = t("网页无法打开，请检查网址和网络连接。", "Check the address and your connection.")
-                                }
-                                override fun onReceivedSslError(v: WebView, handler: SslErrorHandler, e: SslError) {
-                                    handler.cancel()
-                                    if (view === v && e.url == actual) error = t("网站证书无效，连接已停止。", "Invalid certificate. Connection stopped.")
-                                }
-                                override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
-                                    if (view === v) {
-                                        view = null
-                                        failed = true
-                                    }
-                                    return true
-                                }
-                            }
-                            WebEngine.load(web, target, profile)
-                            web
-                        },
-                        onRelease = { v ->
-                            if (view === v) {
-                                view = null
-                                v.stopLoading()
-                                WebEngine.flush(v)
-                            }
-                            v.destroy()
                         }
-                        )
-                    }
+                        web.webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
+                                val block = req.url.scheme != "https"
+                                if (block && req.isForMainFrame) notice(t("已阻止非 HTTPS 链接", "Blocked a non-HTTPS link"))
+                                return block
+                            }
+                            override fun shouldInterceptRequest(v: WebView, req: WebResourceRequest) =
+                                WebEngine.checkResponse(context, req, t.english)
+
+                            override fun onPageStarted(v: WebView, url: String, icon: Bitmap?) {
+                                if (view !== v) return
+                                actual = url
+                                error = null
+                            }
+                            override fun doUpdateVisitedHistory(v: WebView, url: String, reload: Boolean) {
+                                if (view !== v) return
+                                actual = url
+                                back = v.canGoBack()
+                                forward = v.canGoForward()
+                            }
+                            override fun onPageFinished(v: WebView, url: String) {
+                                if (view !== v) return
+                                back = v.canGoBack()
+                                forward = v.canGoForward()
+                            }
+                            override fun onReceivedError(v: WebView, req: WebResourceRequest, e: WebResourceError) {
+                                if (req.isForMainFrame && view === v) error = t("网页无法打开，请检查网址和网络连接。", "Check the address and your connection.")
+                            }
+                            override fun onReceivedSslError(v: WebView, handler: SslErrorHandler, e: SslError) {
+                                handler.cancel()
+                                if (view === v && e.url == actual) error = t("网站证书无效，连接已停止。", "Invalid certificate. Connection stopped.")
+                            }
+                            override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
+                                if (view === v) {
+                                    view = null
+                                    failed = true
+                                }
+                                return true
+                            }
+                        }
+                        WebEngine.load(web, target, profile)
+                    }, release = {
+                        if (view === web) {
+                            view = null
+                            web.stopLoading()
+                            WebEngine.flush(web)
+                        }
+                        web.destroy()
+                    })
                 }
             }
             if (failed || error != null) {
@@ -338,18 +340,52 @@ private fun StartPage(profile: Profile, open: (String) -> Unit, removeBookmark: 
     }
 }
 
+// Keep the AndroidView at the exact visible bounds. The native parent applies the
+// same child matrix to drawing and touch dispatch, including multi-touch gestures.
 @Composable
-private fun Viewport(size: ScreenSize?, content: @Composable () -> Unit) {
-    if (size == null) {
-        content()
-        return
+internal fun BrowserSurface(page: View, size: ScreenSize?, start: () -> Unit = {}, release: () -> Unit = {}) {
+    key(page) {
+        AndroidView(factory = { context ->
+            PageContainer(context).apply {
+                addView(page)
+                start()
+            }
+        }, modifier = Modifier.fillMaxSize().background(Paper), update = { it.resolution = size },
+            onRelease = { it.removeAllViews(); release() })
     }
-    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(Paper),
-        contentAlignment = Alignment.Center) {
-        val scale = minOf(maxWidth.value / size.width, maxHeight.value / size.height)
-        Box(Modifier.requiredSize(size.width.dp, size.height.dp).graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }) { content() }
+}
+
+private class PageContainer(context: Context) : FrameLayout(context) {
+    var resolution: ScreenSize? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = MeasureSpec.getSize(heightMeasureSpec)
+        setMeasuredDimension(width, height)
+        val density = resources.displayMetrics.density
+        val w = resolution?.let { (it.width * density).roundToInt() } ?: width
+        val h = resolution?.let { (it.height * density).roundToInt() } ?: height
+        getChildAt(0)?.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val page = getChildAt(0) ?: return
+        val w = page.measuredWidth
+        val h = page.measuredHeight
+        if (w == 0 || h == 0) return
+        val scale = if (resolution == null) 1f else min(width.toFloat() / w, height.toFloat() / h)
+        val x = ((width - w * scale) / 2).roundToInt()
+        val y = ((height - h * scale) / 2).roundToInt()
+        page.pivotX = 0f
+        page.pivotY = 0f
+        page.scaleX = scale
+        page.scaleY = scale
+        page.layout(x, y, x + w, y + h)
     }
 }
