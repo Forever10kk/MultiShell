@@ -4,6 +4,8 @@
 
 **Android 15 及以上 · Kotlin · Jetpack Compose · AndroidX WebKit**
 
+**[下载 MultiShell v0.1.0 签名 APK（2.12 MiB）](https://github.com/Forever10kk/MultiShell/releases/download/v0.1.0/MultiShell-0.1.0.apk)** · [版本说明与 SHA-256 校验值](https://github.com/Forever10kk/MultiShell/releases/tag/v0.1.0)
+
 <p align="center">
   <img src="docs/home.png" width="30%" alt="环境列表和快捷启动">
   <img src="docs/editor.png" width="30%" alt="设置环境图标、主页、UA 和网站权限">
