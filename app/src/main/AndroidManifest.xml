@@ -1,6 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <permission android:name="${applicationId}.OPEN_ENGINE" android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.OPEN_ENGINE" />
+    <queries>
+        <package android:name="app.multishell.browser.engine.g162" />
+        <package android:name="app.multishell.browser.engine.g161" />
+        <package android:name="app.multishell.browser.engine.c158108" />
+        <package android:name="app.multishell.browser.engine.c15818" />
+    </queries>
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

@@ -11,12 +11,31 @@ class BrowserFlowTest {
     @Test
     fun engineManagerAndLanguageSwitch() {
         ui.onNodeWithContentDescription("内核管理").performClick()
-        ui.onNodeWithText("Firefox · Gecko").assertExists()
+        ui.onNodeWithText("内核类型").performClick()
+        ui.onNodeWithText("Firefox · Gecko").performClick()
+        ui.onNodeWithText("内核版本").performClick()
+        ui.onNodeWithText("161.0").performClick()
+        ui.onNodeWithText("下载 161.0").assertExists()
         ui.onNodeWithContentDescription("返回").performClick()
         ui.onNodeWithText("EN").performClick()
         ui.onNodeWithText("New profile").assertExists()
         ui.onNodeWithText("中").performClick()
         ui.onNodeWithText("新建环境").assertExists()
+    }
+
+    @Test
+    fun choosePresetAndCreateWithoutTypingAgent() {
+        val name = "中文环境" + System.nanoTime().toString().takeLast(6)
+        ui.onNodeWithText("新建环境").performClick()
+        ui.onAllNodes(hasSetTextAction())[0].performTextInput(name)
+        ui.onNodeWithText("User-Agent").performScrollTo().performClick()
+        ui.onNodeWithText("Pixel 9 · Android 15").performScrollTo().performClick()
+        ui.onNodeWithText("Android").assertExists()
+        ui.onNodeWithText("创建环境").performClick()
+        ui.onNodeWithContentDescription(name + "的更多操作").performScrollTo().performClick()
+        ui.onNodeWithText("删除环境").performClick()
+        ui.onNodeWithText("确认删除环境").performClick()
+        ui.onNodeWithText(name).assertDoesNotExist()
     }
 
     @Test

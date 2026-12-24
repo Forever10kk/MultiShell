@@ -33,7 +33,7 @@ fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile
     val focus = LocalFocusManager.current
     val leave = { if (draft == initial) close() else discard = true }
     if (manager) {
-        Engines { manager = false }
+        Engines(env.channel) { manager = false }
         return
     }
     BackHandler { leave() }
@@ -60,65 +60,64 @@ fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (tab == 0) {
-            Group(t("基本信息", "Profile")) {
-                Field(draft.name, t("环境名称", "Profile name"), t("例如个人空间", "Personal"), KeyboardType.Text) {
-                    draft = draft.copy(name = it.take(24))
-                }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.SpaceBetween) {
-                    badges.forEachIndexed { index, badge ->
-                        val active = draft.color == index
-                        Box(Modifier.size(49.dp).clip(RoundedCornerShape(15.dp))
-                            .background(if (active) badge.color else badge.color.copy(.1f))
-                            .semantics { contentDescription = t(badge.label, badge.icon.name) }
-                            .selectable(active, onClick = { draft = draft.copy(color = index) }),
-                            contentAlignment = Alignment.Center) {
-                            Mark(badge.icon, if (active) White else badge.color, 24)
+                Group(t("基本信息", "Profile")) {
+                    Field(draft.name, t("环境名称", "Profile name"), t("例如个人空间", "Personal"), KeyboardType.Text) {
+                        draft = draft.copy(name = it.take(24))
+                    }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        badges.forEachIndexed { index, badge ->
+                            val active = draft.color == index
+                            Box(Modifier.size(49.dp).clip(RoundedCornerShape(15.dp))
+                                .background(if (active) badge.color else badge.color.copy(.1f))
+                                .semantics { contentDescription = t(badge.label, badge.icon.name) }
+                                .selectable(active, onClick = { draft = draft.copy(color = index) }),
+                                contentAlignment = Alignment.Center) {
+                                Mark(badge.icon, if (active) White else badge.color, 24)
+                            }
                         }
                     }
-                }
-                Field(draft.home, t("主页（选填）", "Home URL (optional)"), t("留空时显示起始页", "Leave blank for the start page"), KeyboardType.Uri) {
-                    draft = draft.copy(home = it)
-                }
-            }
-            Group(t("浏览器特征", "Browser")) {
-                Choice(t("浏览器内核", "Engine"), env.channel, Channel.entries, {
-                    it.title + if (it == Channel.GECKO && !OptionalEngine.available) t(" · 需下载", " · Download") else ""
-                }) { update(env.copy(channel = it)) }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        Note(if (env.channel == Channel.SYSTEM) WebEngine.provider()?.versionName ?: t("系统内核不可用", "Unavailable")
-                            else if (OptionalEngine.available) "GeckoView 162"
-                            else t("需先安装扩展包", "Extension required"))
+                    Field(draft.home, t("主页（选填）", "Home URL (optional)"), t("留空时显示起始页", "Leave blank for the start page"), KeyboardType.Uri) {
+                        draft = draft.copy(home = it)
                     }
-                    TextButton({ manager = true }) { Text(t("内核管理", "Manage engines")) }
                 }
-                if (env.channel == Channel.GECKO) Note(t("不同内核的网站数据独立。切回原内核即可使用原来的登录状态。",
-                    "Engines keep separate site data. Switch back to access the original session."))
-                HorizontalDivider()
-                Choice(t("操作系统", "Operating system"), env.platform, Platform.entries, {
-                    if (it == Platform.DEVICE) t("设备默认", "Device default") else it.title
-                }) {
-                    draft = draft.copy(env = env.copy(platform = it),
-                        mode = if (it.mobile) AgentMode.MOBILE else AgentMode.DESKTOP)
-                }
-                Choice("User-Agent", draft.mode, if (env.platform == Platform.DEVICE) AgentMode.entries
-                    else listOf(if (env.platform.mobile) AgentMode.MOBILE else AgentMode.DESKTOP, AgentMode.CUSTOM),
-                    { mode ->
+                Group(t("浏览器特征", "Browser")) {
+                    Choice(t("浏览器内核", "Engine"), env.channel.family, Family.entries, { it.title }) { family ->
+                        if (family != env.channel.family) update(env.copy(channel = Channel.entries.first { it.family == family }))
+                    }
+                    if (env.channel != Channel.SYSTEM) VersionPicker(env.channel) { update(env.copy(channel = it)) }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val ctx = androidx.compose.ui.platform.LocalContext.current
+                        val installed = remember(env.channel) { EnginePackage(env.channel).installed(ctx) }
+                        Box(Modifier.weight(1f)) {
+                            Note(if (env.channel == Channel.SYSTEM) WebEngine.provider()?.versionName ?: t("系统内核不可用", "Unavailable")
+                                else if (installed) t("此版本已就绪", "Ready")
+                                else t("请先下载所选版本", "Download this version first"))
+                        }
+                        TextButton({ manager = true }) {
+                            Text(if (installed) t("内核管理", "Manage engines") else t("下载内核", "Download"))
+                        }
+                    }
+                    if (env.channel.previous) Note(t("历史版本仅供测试，请勿使用敏感账号。", "Older version for tests only."), true)
+                    HorizontalDivider()
+                    Choice(t("操作系统", "Operating system"), env.platform, Platform.entries, {
+                        if (it == Platform.DEVICE) t("设备默认", "Device default") else it.title
+                    }) {
+                        draft = draft.copy(env = env.copy(platform = it), mode = AgentMode.AUTO)
+                    }
+                    Choice("User-Agent", draft.mode, AgentMode.choices(draft.customAgent), { mode ->
                         when (mode) {
-                            AgentMode.CUSTOM -> t("自定义 UA", "Custom UA")
+                            AgentMode.CUSTOM -> t("已保存的 UA", "Saved UA")
+                            AgentMode.AUTO -> t("自动匹配", "Automatic")
                             AgentMode.MOBILE -> t("手机模式", "Mobile")
                             AgentMode.DESKTOP -> t("桌面模式", "Desktop")
+                            else -> mode.label
                         }
-                    }) { draft = draft.copy(mode = it) }
-                if (draft.mode == AgentMode.CUSTOM) {
-                    Field(draft.customAgent, "User-Agent", t("输入完整 UA", "Full user agent"), KeyboardType.Ascii) {
-                        draft = draft.copy(customAgent = it)
-                    }
+                    }) { draft = draft.withAgent(it) }
+                    Note(t("UA 默认跟随实际内核与系统。选择设备预设会同步更新系统。", "The UA follows the engine and OS. Device presets also select the OS."))
+                    Note(t("系统预设调整网页看到的标识和布局，不会安装其他操作系统。",
+                        "Presets adjust web identifiers and layout. The device still runs Android."))
                 }
-                Note(t("系统预设调整网页看到的标识和布局，不会安装其他操作系统。",
-                    "Presets adjust web identifiers and layout. The device still runs Android."))
-            }
             } else if (tab == 1) {
                 Group(t("地区与显示", "Region & display")) { RegionChoices(env, ::update) }
                 Group(t("语言设置", "Languages")) {
@@ -178,7 +177,7 @@ fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile
                 draft.name.isBlank() -> "Please enter a profile name."
                 draft.home.isNotBlank() && Address.site(draft.home) == null -> "Use a valid HTTPS home URL."
                 draft.env.validate() != null -> "Check the custom settings on the Privacy tab."
-                draft.mode == AgentMode.CUSTOM && (draft.customAgent.isBlank() || draft.customAgent.length > 512 || draft.customAgent.any { it !in ' '..'~' }) -> "Enter a valid ASCII user agent (1–512 characters)."
+                draft.mode == AgentMode.CUSTOM && !AgentMode.validLegacy(draft.customAgent) -> "Select a UA preset."
                 else -> "This profile name is already in use."
             } else problem, color = Danger, fontSize = 14.sp,
                 modifier = Modifier.padding(bottom = 8.dp))

@@ -172,7 +172,7 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             if (start) {
                 StartPage(profile, ::open) { save(profile.toggleBookmark(it)) }
-            } else if (!failed && profile.env.channel == Channel.GECKO) {
+            } else if (!failed && profile.env.channel != Channel.SYSTEM) {
                 val tab = remember {
                     runCatching {
                         OptionalEngine.create(context, profile, t.english, TabEvents(

@@ -1,37 +1,59 @@
 plugins {
     id 'com.android.application'
-    id 'org.jetbrains.kotlin.android'
     id 'org.jetbrains.kotlin.plugin.compose'
 }
 
-def gecko = providers.gradleProperty('gecko').orNull
-def withGecko = gecko != null
+def engine = providers.gradleProperty('engine').getOrElse('base')
+def cpu = providers.gradleProperty('abi').getOrElse('arm64-v8a')
+def geckos = [g162:'162.0.20261218144139', g161:'161.0.20261130185826']
+def cefVersions = [c158108:'0.24.0', c15818:'0.23.0']
+def withGecko = geckos.containsKey(engine)
+def withCef = cefVersions.containsKey(engine)
+def pack = withGecko || withCef
+if (!pack && engine != 'base') throw new GradleException("Unknown engine: $engine")
+if (!(cpu in ['arm64-v8a','x86_64'])) throw new GradleException("Unknown ABI: $cpu")
+if (withCef) apply plugin: 'com.cefrium'
 
 android {
     namespace 'app.multishell.browser'
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
+    buildToolsVersion '37.0.0'
     defaultConfig {
         applicationId 'app.multishell.browser'
         minSdk 35
         targetSdk 36
-        versionCode 2
-        versionName '0.2.0'
-        if (withGecko) {
-            ndk { abiFilters gecko }
+        versionCode 3
+        versionName '0.3.0'
+        buildConfigField 'String', 'ENGINE', '"' + engine + '"'
+        if (pack) {
+            applicationIdSuffix ".engine.$engine"
+            manifestPlaceholders = [engineName: "MultiShell · " + (withGecko ? "Gecko " + engine.substring(1) :
+                "Chromium " + (engine == "c158108" ? "158.0.8127.108" : "158.0.8127.18"))]
+            ndk { abiFilters cpu }
         }
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     buildTypes {
         debug { applicationIdSuffix '.debug' }
         release {
-            minifyEnabled true
-            shrinkResources true
+            minifyEnabled !withCef
+            shrinkResources !withCef
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
         }
     }
-    sourceSets.main.java.srcDir(withGecko ? 'src/extended/java' : 'src/standard/java')
+    sourceSets.main.kotlin.srcDir(withGecko ? 'src/extended/java' : withCef ? 'src/chromium/java' : 'src/standard/java')
+    if (pack) {
+        sourceSets.main.kotlin.srcDir('src/pack/java')
+        sourceSets.main.manifest.srcFile('src/pack/AndroidManifest.xml')
+        packaging.jniLibs.useLegacyPackaging = true
+    }
+    if (withCef) {
+        packaging.dex.useLegacyPackaging = true
+        sourceSets.main.assets.srcDir('src/chromium/licenses')
+        sourceSets.main.assets.srcDir("src/chromium/notices/${cefVersions[engine]}")
+    }
     if (withGecko) {
         sourceSets.main.assets.srcDir('src/extended/assets')
         def generated = layout.buildDirectory.dir("generated/engineAssets")
@@ -46,9 +68,8 @@ android {
                     script.getText("UTF-8") + '(JSON.parse(e.detail)); document.dispatchEvent(new Event("multishell-applied"));\n}, {once:true});', "UTF-8")
             }
         }
-        sourceSets.main.assets.srcDir(generated)
+        sourceSets.main.assets.srcDir(generated.get().asFile)
         tasks.named('preBuild').configure { dependsOn(generateSettings) }
-        packaging.jniLibs.useLegacyPackaging = true
     }
     buildFeatures {
         compose true
@@ -60,7 +81,9 @@ android {
     }
 }
 
-kotlin { jvmToolchain(17) }
+kotlin {
+    compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 }
+}
 
 dependencies {
     def composeBom = platform('androidx.compose:compose-bom:2025.08.01')
@@ -70,8 +93,12 @@ dependencies {
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.foundation:foundation'
     implementation 'androidx.webkit:webkit:1.15.0'
+    if (withCef) {
+        implementation "com.cefrium:cefrium-sdk-core:${cefVersions[engine]}"
+        implementation "com.cefrium:cefrium-native-libre-${cpu}:${cefVersions[engine]}"
+    }
     if (withGecko) {
-        implementation('org.mozilla.geckoview:geckoview:162.0.20261218144139') {
+        implementation("org.mozilla.geckoview:geckoview:${geckos[engine]}") {
             exclude group: 'org.jetbrains.kotlin'
             exclude group: 'androidx.core'
             exclude group: 'androidx.collection'

@@ -42,4 +42,30 @@ class EnvironmentTest {
             assertEquals("testUA", profile.copy(mode = AgentMode.CUSTOM, customAgent = "testUA").userAgent(""))
         }
     }
+
+    @Test fun presetSelectionAndLegacyMigration() {
+        val original = Profile(name = "中文 名称")
+        assertFalse(AgentMode.CUSTOM in AgentMode.choices(""))
+        AgentMode.choices("").forEach {
+            val profile = original.withAgent(it)
+            assertNull(Library.initial().validate(profile))
+            assertEquals(profile, Profile.fromJson(profile.toJson()))
+        }
+        val model = original.withAgent(AgentMode.PIXEL)
+        assertTrue("Pixel 9" in model.userAgent("Chrome/158.0.8127.108"))
+        assertEquals(Platform.ANDROID, model.env.platform)
+        val old = original.copy(mode = AgentMode.CUSTOM, customAgent = "Test/2")
+        assertEquals(old, Profile.fromJson(old.toJson()))
+        assertEquals(AgentMode.AUTO, Profile.fromJson(old.toJson().put("ua", "")).mode)
+    }
+
+    @Test fun versionsHaveUniquePackagesAndPersist() {
+        val versions = Channel.entries.filterNot { it == Channel.SYSTEM }
+        assertEquals(versions.size, versions.map { it.packageName }.toSet().size)
+        assertEquals(versions.size, versions.map { it.fileId }.toSet().size)
+        versions.forEach {
+            val env = Environment(channel = it)
+            assertEquals(env, Environment.read(env.toJson()))
+        }
+    }
 }

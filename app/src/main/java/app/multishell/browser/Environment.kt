@@ -4,8 +4,23 @@ import org.json.JSONObject
 import java.time.ZoneId
 import java.util.Locale
 
-enum class Channel(val title: String) {
-    SYSTEM("Chromium · WebView"), GECKO("Firefox · Gecko")
+enum class Family(val title: String) {
+    WEBVIEW("Chromium · WebView"), CHROMIUM("Chromium"), FIREFOX("Firefox · Gecko")
+}
+
+// Keys map to independently signed companion packages. Never infer a version from the UA.
+enum class Channel(val family: Family, val key: String, val version: String) {
+    SYSTEM(Family.WEBVIEW, "base", ""),
+    C158(Family.CHROMIUM, "c158108", "158.0.8127.108"),
+    C158_PREVIOUS(Family.CHROMIUM, "c15818", "158.0.8127.18"),
+    GECKO(Family.FIREFOX, "g162", "162.0"),
+    GECKO161(Family.FIREFOX, "g161", "161.0");
+
+    val title get() = (family.title + " " + version).trim()
+    val packageName get() = "app.multishell.browser.engine.$key"
+    val nativeLibrary get() = if (family == Family.FIREFOX) "libxul.so" else "libcef.so"
+    val previous get() = this == GECKO161 || this == C158_PREVIOUS
+    val fileId get() = (if (family == Family.FIREFOX) "Gecko" else "Chromium") + "-" + version
 }
 
 enum class Platform(
@@ -18,10 +33,10 @@ enum class Platform(
     ANDROID("Android", "Linux armv8l", "Linux; Android 15; K", "15.0.0", true),
     IOS("iOS", "iPhone", "iPhone; CPU iPhone OS 18_0 like Mac OS X", "18.0.0", true);
 
-    fun userAgent(default: String): String {
+    fun userAgent(default: String, device: String = token): String {
         if (this == DEVICE) return default
         val chrome = Regex("""Chrome/[\d.]+""").find(default)?.value.orEmpty()
-        val prefix = "Mozilla/5.0 ($token)"
+        val prefix = "Mozilla/5.0 ($device)"
         if (this == IOS) {
             return "$prefix AppleWebKit/605.1.15 (KHTML, like Gecko) " +
                 chrome.replace("Chrome/", "CriOS/") + " Mobile/15E148 Safari/604.1"

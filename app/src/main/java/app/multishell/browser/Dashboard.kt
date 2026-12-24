@@ -94,7 +94,7 @@ fun Dashboard(library: Library, supported: Boolean, toggleLanguage: () -> Unit,
                         Text(profile.name, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                             overflow = TextOverflow.Ellipsis, maxLines = 1)
                         Spacer(Modifier.height(4.dp))
-                        Text(t.mode(profile) + "  ·  " + if (profile.env.channel == Channel.GECKO) "Gecko" else "Chromium",
+                        Text(t.mode(profile) + "  ·  " + if (profile.env.channel == Channel.SYSTEM) "WebView" else profile.env.channel.title,
                             color = Quiet, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Box {

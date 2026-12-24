@@ -1,66 +1,72 @@
 # MultiShell
 
-Android 15 及以上的多环境浏览器。个人、工作和测试账号可以分开使用，每个环境有独立的网站数据、书签和浏览器设置。
+在 Android 15 及以上设备上为工作、个人和测试账号建立独立浏览环境。环境分别保留登录状态和书签，可以指定实际的内核版本、系统标识和网页显示设置。
 
-**[下载轻量安装包 v0.2.0](https://github.com/Forever10kk/MultiShell/releases/download/v0.2.0/MultiShell-0.2.0.apk)** · [全部安装包与校验值](https://github.com/Forever10kk/MultiShell/releases/tag/v0.2.0)
+**[下载 MultiShell v0.3.0 轻量版](https://github.com/Forever10kk/MultiShell/releases/download/v0.3.0/MultiShell-0.3.0.apk)** · [内核包与校验值](https://github.com/Forever10kk/MultiShell/releases/tag/v0.3.0)
 
 <p align="center">
-  <img src="docs/home.png" width="30%" alt="多环境首页">
-  <img src="docs/engines.png" width="30%" alt="应用内下载 Gecko">
-  <img src="docs/editor.png" width="30%" alt="设置浏览器内核和操作系统">
+  <img src="docs/home.png" width="30%" alt="环境首页">
+  <img src="docs/engines.png" width="30%" alt="内核下载和版本选择">
+  <img src="docs/editor.png" width="30%" alt="环境的内核、系统和 UA">
 </p>
 
-## 下载与切换内核
+## 在应用内选版本并下载
 
-1. 安装轻量版。它不捆绑浏览器内核，直接使用手机上支持多配置的 Chromium 系统 WebView。原有用户可以直接覆盖安装，请保留应用数据。
-2. 在首页右上角打开「内核管理」，点「下载 Gecko 内核」。应用会从本项目 GitHub Release 下载适合当前 CPU 的扩展版，约 100 MB。保持在下载页直至完成。
-3. 应用核验包名、版本、签名和对应架构的 Gecko 库。按 Android 提示允许本次安装，返回应用点「确认安装」，再确认更新。可在完成后撤销该安装权限。**先保存正在编辑的设置**，安装会重启应用。
-4. 重新打开 MultiShell，点环境右侧「… → 编辑环境 → 基本设置 → 浏览器内核」，选 Chromium 或 Firefox · Gecko 后保存。新建环境时也可以选择。安装一次就能供多个环境使用。
+1. 安装轻量版。已有用户可以直接覆盖升级，保留已保存的环境和书签。轻量版不捆绑浏览器内核，默认使用支持多配置的系统 WebView。
+2. 点首页右上角的「内核管理」，选择**内核类型 → 内核版本 → 下载**。保持在下载页直到完成。应用从本项目 GitHub Release 下载匹配手机架构的内核包，校验包名、签名、应用版本和内核库。
+3. 按 Android 提示允许 MultiShell 安装应用，返回后点「确认安装」。完成后可以撤销安装权限。每个版本是独立安装包，没有单独的桌面图标。多个版本可以同时保留。
+4. 在「新建环境」或「… → 编辑环境 → 基本设置」选择内核和版本，保存即可使用。在环境中选择尚未安装的版本也能进入下载页。
+5. **User-Agent 无需手填**。默认自动匹配，也可从列表选择 Windows、macOS、Linux、Pixel、Galaxy、iPhone 或 iPad。选择设备预设时会同步更新系统。修改操作系统后 UA 回到自动匹配。旧环境中有效的自定义值可以继续使用。
 
-扩展版是同包名、同签名的完整 APK，保留已保存的环境和书签。两个内核分别保存网站数据，首次切换可能需要重新登录，切回时可以继续使用原内核保留的数据。使用 GitHub 手动安装时，大部分新款手机用 `arm64-v8a`，对应架构的模拟器用 `x86_64`。
+| 网页内核 | 可选版本 | 说明 |
+| --- | --- | --- |
+| 系统 WebView | 由 Android 提供 | 无需下载，需支持独立 Profile |
+| Chromium | 158.0.8127.108、158.0.8127.18 | Cefrium 独立 Chromium 内核，不依赖手机预装 Chrome |
+| Firefox · Gecko | 162.0、161.0 | 使用 Mozilla GeckoView |
 
-Android 的 [WebView 提供程序](https://chromium.googlesource.com/chromium/src/+/HEAD/android_webview/docs/webview-providers.md) 由系统管理。此版本无法在应用内单独下载或指定 Google Chrome 版本，切换环境也不会更改系统 WebView。可下载的内核为 Mozilla GeckoView。
+Chromium 是 Google Chrome 所用的开源浏览器项目。这里下载的是基于 Chromium 的内核包，未包含 Google Chrome 应用或其专有功能。版本列表仅包含已为 MultiShell 构建的版本，不接受任意第三方 APK。**旧版本可能缺少安全修复，仅供兼容性测试**。使用账号时请优先选择及时更新的内核。
 
-## 每个环境的设置
+若手机访问 GitHub 不稳定，可在发布页手动下载同版本内核包。大部分新款手机使用 `arm64-v8a`。安装 `x86_64` 版前请确认设备架构。
 
-| 位置 | 可选内容 |
+## 独立数据与自检
+
+在两个环境中打开「环境自检」，比较 Cookie 和本地存储标记。两组标记应随环境而变。重新进入同一环境、同一内核版本时，原有标记应保持不变。WebView 使用应用拦截的保留域名，独立内核使用仅监听本机回环地址的自检服务。自检需要 JavaScript，无需联网。
+
+- 各版本拥有自己的存储空间，切换到首次使用的版本需要重新登录。书签属于环境，切换内核后仍可使用。v0.2.0 内置 Gecko 的网站数据不会自动迁入独立内核包。WebView 继续使用原环境标识。
+- 环境管理支持编辑、复制配置、清除数据、删除。复制不带登录状态和书签。清除会更换存储标识并请求各已安装内核清理旧数据。卸载某个版本的内核包会移除其所有环境的网站数据。若要移除全部本地数据，也请卸载独立内核包。
+- 主页留空显示起始页。地址栏可打开 HTTPS 网址或用必应搜索。点星标收藏，点左上角方格返回。一次只浏览一个环境，登录有效期由网站决定。书签保存完整网址，请留意敏感参数。没有云同步。
+
+<p align="center">
+  <img src="docs/ua.png" width="30%" alt="User-Agent 设备预设">
+  <img src="docs/region.png" width="30%" alt="语言、时区、位置与分辨率">
+  <img src="docs/privacy.png" width="30%" alt="WebRTC 与 WebGL 设置">
+</p>
+
+## 其他配置
+
+| 选项 | 内容 |
 | --- | --- |
-| 基本设置 | 名称、图标、主页、浏览器内核、手机和桌面模式、自定义 User-Agent |
-| 操作系统 | 设备默认、Windows、macOS、Linux、Android、iOS。调整网页看到的平台标识和布局，手机仍运行 Android |
-| 地区与显示 | 网页语言、界面语言、可搜索的时区、禁止定位或使用预设城市和自定义经纬度、预设和自定义 CSS 分辨率 |
-| 隐私与图形 | WebRTC 默认、仅中继或禁用，WebGL 默认、仅 WebGL 1、禁用或自定义厂商和渲染器文本，JavaScript 与第三方 Cookie 开关 |
+| 操作系统 | 设备默认、Windows、macOS、Linux、Android、iOS。改变网页看到的标识和布局，手机仍运行 Android |
+| 地区与显示 | 网页语言、中文或英文界面、可搜索的时区、禁止定位或预设城市和自定义经纬度、预设和自定义 CSS 分辨率 |
+| 隐私与图形 | WebRTC 默认、仅中继或禁用，WebGL 默认、仅 WebGL 1、禁用或自定义厂商和渲染器，JavaScript 和第三方 Cookie 开关 |
 
-首页右上角可切换中文和英文。环境中的「界面语言」只控制该环境的浏览器控件和自检页。网页可能按账号或网络地区选择内容语言。分辨率以 CSS 像素设置，网页按比例缩放到手机窗口。受内核的像素密度取整和页面缩放影响，自检中的「页面视口」与「屏幕尺寸」可能略有差异。
+首页可切换中英文。环境内的界面语言控制该环境的浏览器控件和自检页。网页可能按账号或网络地区选择内容语言。分辨率以 CSS 像素设置，按比例缩放到当前窗口，实际网页视口可能受内核取整、页面缩放影响。
 
-<p align="center">
-  <img src="docs/region.png" width="30%" alt="地区和显示选项">
-  <img src="docs/privacy.png" width="30%" alt="WebRTC 与 WebGL 选项">
-  <img src="docs/check.png" width="30%" alt="环境自检">
-</p>
+页面模拟依赖 JavaScript。Gecko 通过内置扩展异步应用设置，早期脚本、后台线程和网络请求可能读取到原始值。选择模拟位置后网页可读取填写的坐标，应用不需要真实 GPS。WebRTC 仅中继需要网站支持 TURN。设置不会改变真实 IP 和物理显卡。部分服务会限制嵌入式浏览器登录。暂未提供多标签、独立代理、通用文件下载和文件选择。
 
-## 检查环境隔离
+## 构建和源码
 
-分别在两个环境中打开「环境自检」，比较 Cookie 和本地存储标记。两组标记应随环境而变。重新进入原环境和原内核时应能看到之前的标记。自检需要 JavaScript，WebView 使用应用拦截的保留域名，Gecko 使用仅监听本机回环地址的临时服务。自检页无需外网，不会上传标记。
-
-- 主页留空时显示起始页。地址栏可打开 HTTPS 网址或通过必应搜索。点星标收藏，点左上角方格返回列表。一次只打开一个环境，返回列表会关闭当前页面。登录状态的有效期由网站决定。
-- 复制环境只复制设置。清除网站数据会替换存储标识并保留配置和书签，删除环境会同时移除配置和书签。数据保存在本地，未提供云同步。书签会保存完整网址。
-- 网页层的模拟依赖 JavaScript。Gecko 通过内置扩展异步应用设置，部分页面早期脚本和后台线程可能读到原始值。选择模拟位置后，网页可读取所填坐标，应用不需要访问真实 GPS。WebRTC 仅中继需要网站支持 TURN。
-- 选项不会更改设备 IP、真实显卡或手机系统设置，也不能保证所有网站都读到同样的特征。部分站点限制嵌入式浏览器登录。暂未提供多标签、独立代理、通用文件下载和文件选择。
-
-## 本地构建
-
-使用 JDK 17、Android SDK Platform 37.2 和 Build Tools 35.0.0。配置 `ANDROID_HOME` 后在项目根目录执行。Windows PowerShell 请将 `./gradlew` 换为 `.\gradlew.bat`。如用户目录含中文且测试进程无法启动，可将 `GRADLE_USER_HOME` 设为纯英文路径。
+使用 JDK 25、Android SDK Platform 37.2 和 Build Tools 37.0.0。在项目根目录配置好 `ANDROID_HOME` 后执行以下命令。Windows PowerShell 请将 `./gradlew` 换为 `.\gradlew.bat`。
 
 ```sh
 ./gradlew assembleDebug testDebugUnitTest lintDebug
 ./gradlew connectedDebugAndroidTest
 ./gradlew assembleRelease
-./gradlew -Pgecko=arm64-v8a assembleRelease
-./gradlew -Pgecko=x86_64 assembleRelease
+./gradlew -Pengine=c158108 -Pabi=arm64-v8a assembleRelease
 ```
 
-调试包带 `.debug` 后缀。三种发布构建共用输出路径 `app/build/outputs/apk/release/app-release-unsigned.apk`，请在下一次构建前另存并用同一密钥签名。签名密钥不随源码分发。自行发行时需修改 [下载地址](app/src/main/java/app/multishell/browser/Engines.kt)，按 `MultiShell-版本号-Gecko-架构.apk` 命名扩展版。自签名安装包会拒绝签名不同的官方更新。
+`engine` 可选 `base`、`c158108`、`c15818`、`g162` 和 `g161`。`abi` 可选 `arm64-v8a` 和 `x86_64`。不同构建共用输出路径 `app/build/outputs/apk/release/app-release-unsigned.apk`，下一次构建前请另存。使用同一密钥签名主应用和各版本的内核包，密钥不随源码分发。自行发行需调整 [下载地址和文件名](app/src/main/java/app/multishell/browser/Engines.kt)。调试包使用不同包名，无法加载正式发布的内核包。
 
-[WebView](app/src/main/java/app/multishell/browser/WebEngine.kt) 在首次加载前绑定 [独立 Profile](https://developer.android.com/reference/androidx/webkit/WebViewCompat#setProfile(android.webkit.WebView,java.lang.String))。[Gecko](app/src/extended/java/app/multishell/browser/OptionalEngine.kt) 用 [GeckoSessionSettings](https://mozilla.github.io/geckoview/javadoc/mozilla-central/org/mozilla/geckoview/GeckoSessionSettings.html) 的 contextId 分隔会话数据。设备测试需要专用 Android 15+ 设备或模拟器。
-
-扩展版含 Mozilla GeckoView 162.0.20261218144139，使用 [MPL 2.0](https://www.mozilla.org/MPL/2.0/) 和上游所列的第三方许可。可查阅 [Mozilla 源码版本](https://hg.mozilla.org/releases/mozilla-release/rev/b9752a64d66f3a56ba7c6ae2811da23650f41a50) 和 [GeckoView 源码包](https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/162.0.20261218144139/geckoview-162.0.20261218144139-sources.jar)。
+- [系统 WebView](app/src/main/java/app/multishell/browser/WebEngine.kt) 在加载前绑定独立 Profile。[独立内核入口](app/src/pack/java/app/multishell/browser/EngineActivity.kt) 通过签名权限限制调用。不同版本使用不同包名，各环境在内核包内通过独立配置标识分开存储。
+- [Chromium 版本适配](app/src/chromium/java/app/multishell/browser/OptionalEngine.kt) 使用 [Cefrium](https://cefrium.com/releases/) 的 libre 组件。上游 [0.24.0](https://codeberg.org/cefrium/cef-android/src/tag/v0.24.0)、[0.23.0](https://codeberg.org/cefrium/cef-android/src/tag/v0.23.0) 源码、[LGPL 与 GPL](app/src/chromium/licenses)、[第三方许可](app/src/chromium/notices) 可供查阅。可通过替换 Gradle 依赖并重新构建、签名整套应用使用修改后的库。
+- [Firefox 版本适配](app/src/extended/java/app/multishell/browser/OptionalEngine.kt) 使用 Mozilla GeckoView，遵循 [MPL 2.0](https://www.mozilla.org/MPL/2.0/) 和上游第三方许可。对应源代码为 [162.0.20261218144139](https://hg.mozilla.org/releases/mozilla-release/rev/b9752a64d66f3a56ba7c6ae2811da23650f41a50) 和 [161.0.20261130185826](https://hg.mozilla.org/releases/mozilla-release/rev/7a5e357cc05ed44e67d9b67ab2b68a53af1df835)。

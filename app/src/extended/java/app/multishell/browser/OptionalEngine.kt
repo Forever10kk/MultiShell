@@ -55,12 +55,12 @@ private class GeckoTab(
                 else GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
         if (profile.mode == AgentMode.CUSTOM) settings.userAgentOverride(profile.customAgent)
         else if (config.platform != Platform.DEVICE) {
-            val version = GeckoSession.getDefaultUserAgent().substringAfter("Firefox/", "162.0")
+            val version = GeckoSession.getDefaultUserAgent().substringAfter("Firefox/", config.channel.version)
             val os = config.platform
             settings.userAgentOverride(if (os == Platform.IOS)
-                "Mozilla/5.0 (" + os.token + ") AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/" +
+                "Mozilla/5.0 (" + profile.device + ") AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/" +
                     version + " Mobile/15E148 Safari/605.1.15"
-            else "Mozilla/5.0 (" + os.token + "; rv:" + version + ") Gecko/20100101 Firefox/" + version)
+            else "Mozilla/5.0 (" + profile.device + "; rv:" + version + ") Gecko/20100101 Firefox/" + version)
         }
         session = GeckoSession(settings.build())
         session.navigationDelegate = object : GeckoSession.NavigationDelegate {
@@ -143,7 +143,7 @@ private class GeckoTab(
             return
         }
         runCatching {
-            val check = local ?: LocalCheck(context, english).also { local = it }
+            val check = local ?: LocalCheck(context, english, config.channel.title).also { local = it }
             session.loadUri(check.url)
         }.onFailure { events.error(true) }
     }

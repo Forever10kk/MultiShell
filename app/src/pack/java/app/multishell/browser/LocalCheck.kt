@@ -8,8 +8,8 @@ import java.net.ServerSocket
 import java.util.UUID
 import kotlin.concurrent.thread
 
-/** A loopback-only origin for the Gecko self-check. It never serves private settings or files. */
-internal class LocalCheck(context: Context, english: Boolean) : Closeable {
+/** A loopback-only origin for the engine self-check. It never serves private settings or files. */
+internal class LocalCheck(context: Context, english: Boolean, engineName: String) : Closeable {
     private val prefs = context.getSharedPreferences("check-origin", Context.MODE_PRIVATE)
     private val server = run {
         val host = InetAddress.getByName("127.0.0.1")
@@ -19,7 +19,7 @@ internal class LocalCheck(context: Context, english: Boolean) : Closeable {
     private val path = "/" + UUID.randomUUID()
     val url = "http://127.0.0.1:" + server.localPort + path
     private val page = context.assets.open("check.html").bufferedReader().use { it.readText() }
-        .replace("/*WEBVIEW*/null", "\"Firefox · Gecko 162\"")
+        .replace("/*WEBVIEW*/null", org.json.JSONObject.quote(engineName))
         .replace("/*ENGLISH*/false", english.toString()).toByteArray()
 
     init {

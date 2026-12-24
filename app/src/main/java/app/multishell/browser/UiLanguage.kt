@@ -10,7 +10,9 @@ class Words(val english: Boolean) {
         return when (profile.mode) {
             AgentMode.MOBILE -> invoke("手机模式", "Mobile")
             AgentMode.DESKTOP -> invoke("桌面模式", "Desktop")
-            AgentMode.CUSTOM -> invoke("自定义 UA", "Custom UA")
+            AgentMode.CUSTOM -> invoke("已保存的 UA", "Saved UA")
+            AgentMode.AUTO -> invoke("设备默认", "Device default")
+            else -> profile.mode.label
         }
     }
 

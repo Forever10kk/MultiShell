@@ -1,5 +1,9 @@
 pluginManagement {
     repositories {
+        maven {
+            url = uri("https://maven.cefrium.com")
+            content { includeGroup 'com.cefrium' }
+        }
         google {
             content {
                 includeGroupByRegex 'com[.]android.*'
@@ -14,6 +18,10 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        maven {
+            url = uri(providers.gradleProperty('cefriumRepo').getOrElse('https://maven.cefrium.com'))
+            content { includeGroup 'com.cefrium' }
+        }
         maven {
             url = uri(providers.gradleProperty('mozillaRepo').getOrElse('https://maven.mozilla.org/maven2/'))
             content { includeGroup 'org.mozilla.geckoview' }
