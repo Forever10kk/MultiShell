@@ -16,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -38,12 +40,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @Composable
 fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: () -> Unit) {
+    val t = LocalWords.current
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val addressFocus = remember { FocusRequester() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var target by remember { mutableStateOf(if (inspect) Address.CHECK else profile.home) }
     var actual by remember { mutableStateOf(target) }
+    var secondary by remember { mutableStateOf<EngineTab?>(null) }
     var view by remember { mutableStateOf<WebView?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -59,13 +63,14 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
     fun open(url: String) {
         focus.clearFocus()
         if (!Address.isSite(url)) {
-            notice("仅支持有效的 HTTPS 网址")
+            notice(t("仅支持有效的 HTTPS 网址", "Enter a valid HTTPS URL"))
             return
         }
         error = null
         actual = url
         target = url
-        view?.loadUrl(url)
+        secondary?.load(url)
+        view?.let { WebEngine.load(it, url, profile) }
     }
     fun home() {
         focus.clearFocus()
@@ -80,7 +85,7 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
     fun navigateBack() {
         when {
             editing -> focus.clearFocus()
-            back && !failed -> view?.goBack()
+            back && !failed -> secondary?.back() ?: view?.goBack()
             !start -> home()
             else -> leave()
         }
@@ -89,6 +94,8 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
 
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) secondary?.active(false)
+            if (event == Lifecycle.Event.ON_RESUME) secondary?.active(true)
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> view?.let {
                     it.onPause()
@@ -104,16 +111,16 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
     Column(Modifier.fillMaxSize().background(White)) {
         Row(Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Action("返回环境列表", Glyph.GRID, badges[profile.color].color) { leave() }
+            Action(t("返回环境列表", "All profiles"), Glyph.GRID, badges[profile.color].color) { leave() }
             Row(Modifier.weight(1f).background(Paper, RoundedCornerShape(16.dp))
                 .heightIn(min = 46.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val trusted = !start && !editing && error == null && progress == 100 && actual.startsWith("https://")
                 Mark(if (trusted) Glyph.LOCK else Glyph.SEARCH, Quiet, 17)
                 Spacer(Modifier.width(8.dp))
                 if (!editing) {
-                    Text(if (start) "搜索或输入网址" else actual, color = if (start) Quiet else Ink,
+                    Text(if (start) t("搜索或输入网址", "Search or enter URL") else actual, color = if (start) Quiet else Ink,
                         fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).semantics { contentDescription = "地址栏" }
+                        modifier = Modifier.weight(1f).semantics { contentDescription = t("地址栏", "Address bar") }
                             .clickable {
                                 draft = TextFieldValue(actual, TextRange(0, actual.length))
                                 editing = true
@@ -122,7 +129,7 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
                     var hadFocus by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) { addressFocus.requestFocus() }
                     BasicTextField(draft, { draft = it },
-                        modifier = Modifier.weight(1f).semantics { contentDescription = "编辑网址" }
+                        modifier = Modifier.weight(1f).semantics { contentDescription = t("编辑网址", "Edit address") }
                             .focusRequester(addressFocus).onFocusChanged {
                                 if (it.isFocused) hadFocus = true else if (hadFocus) editing = false
                             }.padding(vertical = 12.dp),
@@ -132,30 +139,30 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
                             autoCorrectEnabled = false, imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = {
                             val url = Address.resolve(draft.text)
-                            if (url == null) notice("请输入关键词或 HTTPS 网址") else open(url)
+                            if (url == null) notice(t("请输入关键词或 HTTPS 网址", "Enter search terms or an HTTPS URL")) else open(url)
                         }),
                         decorationBox = { input ->
                             Box {
-                                if (draft.text.isBlank()) Text("搜索或输入网址", color = Quiet,
+                                if (draft.text.isBlank()) Text(t("搜索或输入网址", "Search or enter URL"), color = Quiet,
                                     maxLines = 1, fontSize = 15.sp)
                                 input()
                             }
                         })
                 }
-                if (editing) Action("清空地址", Glyph.CROSS, Quiet) { draft = TextFieldValue() }
-                else if (!start) Action(if (favorite) "移除书签" else "添加书签", Glyph.STAR,
+                if (editing) Action(t("清空地址", "Clear"), Glyph.CROSS, Quiet) { draft = TextFieldValue() }
+                else if (!start) Action(if (favorite) t("移除书签", "Remove bookmark") else t("添加书签", "Add bookmark"), Glyph.STAR,
                     if (favorite) Accent else Quiet, fill = favorite) {
                     save(profile.toggleBookmark(actual))
                 }
             }
             Box {
-                Action("浏览菜单", Glyph.MORE) { menu = true }
+                Action(t("浏览菜单", "Menu"), Glyph.MORE) { menu = true }
                 DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp)) {
                     Text(profile.name, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         fontWeight = FontWeight.Bold, maxLines = 1)
-                    MenuAction("环境自检", Glyph.SHIELD) { menu = false; open(Address.CHECK) }
-                    MenuAction("查看书签", Glyph.STAR) { menu = false; home() }
-                    MenuAction("切换环境", Glyph.STACK) { menu = false; leave() }
+                    MenuAction(t("环境自检", "Profile check"), Glyph.SHIELD) { menu = false; open(Address.CHECK) }
+                    MenuAction(t("查看书签", "Bookmarks"), Glyph.STAR) { menu = false; home() }
+                    MenuAction(t("切换环境", "Switch profile"), Glyph.STACK) { menu = false; leave() }
                 }
             }
         }
@@ -165,12 +172,35 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             if (start) {
                 StartPage(profile, ::open) { save(profile.toggleBookmark(it)) }
+            } else if (!failed && profile.env.channel == Channel.GECKO) {
+                val tab = remember {
+                    runCatching {
+                        OptionalEngine.create(context, profile, t.english, TabEvents(
+                            address = { actual = it },
+                            progress = { progress = it },
+                            history = { previous, next -> back = previous; forward = next },
+                            error = { error = if (it) t("网页或内核加载失败。", "Page or engine failed to load.") else null }
+                        ))
+                    }.onFailure { android.util.Log.e("MultiShell", "Gecko startup", it) }.getOrNull()
+                }
+                if (tab == null) LaunchedEffect(Unit) { failed = true }
+                else Viewport(profile.env.size) {
+                    AndroidView(factory = {
+                        secondary = tab
+                        tab.load(target)
+                        tab.view
+                    }, modifier = Modifier.fillMaxSize(), onRelease = {
+                        secondary = null
+                        tab.close()
+                    })
+                }
             } else if (!failed) {
                 val web = remember { runCatching { WebEngine.create(context, profile) }.getOrNull() }
                 if (web == null) {
                     LaunchedEffect(Unit) { failed = true }
                 } else {
-                    AndroidView(
+                    Viewport(profile.env.size) {
+                        AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = {
                             view = web
@@ -182,11 +212,11 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
                             web.webViewClient = object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
                                     val block = req.url.scheme != "https"
-                                    if (block && req.isForMainFrame) notice("已阻止非 HTTPS 链接")
+                                    if (block && req.isForMainFrame) notice(t("已阻止非 HTTPS 链接", "Blocked a non-HTTPS link"))
                                     return block
                                 }
                                 override fun shouldInterceptRequest(v: WebView, req: WebResourceRequest) =
-                                    WebEngine.checkResponse(context, req)
+                                    WebEngine.checkResponse(context, req, t.english)
 
                                 override fun onPageStarted(v: WebView, url: String, icon: Bitmap?) {
                                     if (view !== v) return
@@ -205,11 +235,11 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
                                     forward = v.canGoForward()
                                 }
                                 override fun onReceivedError(v: WebView, req: WebResourceRequest, e: WebResourceError) {
-                                    if (req.isForMainFrame && view === v) error = "网页无法打开，请检查网址和网络连接。"
+                                    if (req.isForMainFrame && view === v) error = t("网页无法打开，请检查网址和网络连接。", "Check the address and your connection.")
                                 }
                                 override fun onReceivedSslError(v: WebView, handler: SslErrorHandler, e: SslError) {
                                     handler.cancel()
-                                    if (view === v && e.url == actual) error = "网站证书无效，连接已停止。"
+                                    if (view === v && e.url == actual) error = t("网站证书无效，连接已停止。", "Invalid certificate. Connection stopped.")
                                 }
                                 override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
                                     if (view === v) {
@@ -219,7 +249,7 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
                                     return true
                                 }
                             }
-                            web.loadUrl(target)
+                            WebEngine.load(web, target, profile)
                             web
                         },
                         onRelease = { v ->
@@ -230,7 +260,8 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
                             }
                             v.destroy()
                         }
-                    )
+                        )
+                    }
                 }
             }
             if (failed || error != null) {
@@ -238,9 +269,9 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Mark(Glyph.INFO, Quiet, 34)
                     Spacer(Modifier.height(14.dp))
-                    Text(if (failed) "无法启动隔离页面，请重新打开环境。" else error.orEmpty(), color = Quiet)
+                    Text(if (failed) t("无法启动隔离页面，请重新打开环境。", "Could not open this isolated profile. Reopen it to retry.") else error.orEmpty(), color = Quiet)
                     TextButton({ if (failed) leave() else open(actual) }) {
-                        Text(if (failed) "返回环境列表" else "重试")
+                        Text(if (failed) t("返回环境列表", "All profiles") else t("重试", "Retry"))
                     }
                 }
             }
@@ -248,8 +279,8 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
         HorizontalDivider()
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Action("后退", Glyph.BACK, enabled = !start, onClick = ::navigateBack)
-            Action("前进", Glyph.FORWARD, enabled = forward && !failed) { view?.goForward() }
+            Action(t("后退", "Back"), Glyph.BACK, enabled = !start, onClick = ::navigateBack)
+            Action(t("前进", "Forward"), Glyph.FORWARD, enabled = forward && !failed) { secondary?.forward() ?: view?.goForward() }
             Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { leave() }
                 .padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center) {
@@ -259,14 +290,15 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
                 Text(profile.name, fontSize = 13.sp, color = badge.color, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Action("刷新", Glyph.REFRESH, enabled = !start && !failed) { view?.reload() }
-            Action("主页", Glyph.HOME) { if (profile.home.isBlank()) home() else open(profile.home) }
+            Action(t("刷新", "Reload"), Glyph.REFRESH, enabled = !start && !failed) { secondary?.reload() ?: view?.reload() }
+            Action(t("主页", "Home"), Glyph.HOME) { if (profile.home.isBlank()) home() else open(profile.home) }
         }
     }
 }
 
 @Composable
 private fun StartPage(profile: Profile, open: (String) -> Unit, removeBookmark: (String) -> Unit) {
+    val t = LocalWords.current
     Column(Modifier.fillMaxSize().background(Paper).verticalScroll(rememberScrollState())
         .padding(horizontal = 22.dp, vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(32.dp))
@@ -274,33 +306,50 @@ private fun StartPage(profile: Profile, open: (String) -> Unit, removeBookmark: 
         Spacer(Modifier.height(18.dp))
         Headline(profile.name)
         Spacer(Modifier.height(6.dp))
-        Text(profile.mode.label + "  ·  独立存储", color = Quiet, fontSize = 14.sp)
+        Text(t.mode(profile) + t("  ·  独立存储", "  ·  Isolated storage"), color = Quiet, fontSize = 14.sp)
+        Text(profile.env.channel.title, color = Quiet, fontSize = 13.sp)
         Spacer(Modifier.height(32.dp))
         Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(White)
             .clickable { open(Address.CHECK) }.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Mark(Glyph.SHIELD, Accent, 24)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("环境自检", fontWeight = FontWeight.Bold)
-                Text("查看隔离标记和浏览器特征", fontSize = 13.sp, color = Quiet)
+                Text(t("环境自检", "Profile check"), fontWeight = FontWeight.Bold)
+                Text(t("查看隔离标记和浏览器特征", "Inspect storage and browser settings"), fontSize = 13.sp, color = Quiet)
             }
             Mark(Glyph.FORWARD, Quiet, 18)
         }
         Spacer(Modifier.height(28.dp))
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("我的书签", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text(t("我的书签", "Bookmarks"), fontWeight = FontWeight.Bold, fontSize = 17.sp)
             if (profile.bookmarks.isEmpty()) {
-                Text("访问网页时，点击地址栏的星标即可收藏。", color = Quiet, fontSize = 14.sp)
+                Text(t("访问网页时，点击地址栏的星标即可收藏。", "Tap the star in the address bar to bookmark a page."), color = Quiet, fontSize = 14.sp)
             }
             profile.bookmarks.forEach { url ->
                 Row(Modifier.clip(RoundedCornerShape(16.dp)).background(White)
                     .clickable { open(url) }.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (url == Address.CHECK) "环境自检" else url.removePrefix("https://"),
+                    Text(if (url == Address.CHECK) t("环境自检", "Profile check") else url.removePrefix("https://"),
                         Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Action("移除书签", Glyph.STAR, Accent, fill = true) { removeBookmark(url) }
+                    Action(t("移除书签", "Remove bookmark"), Glyph.STAR, Accent, fill = true) { removeBookmark(url) }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun Viewport(size: ScreenSize?, content: @Composable () -> Unit) {
+    if (size == null) {
+        content()
+        return
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(Paper),
+        contentAlignment = Alignment.Center) {
+        val scale = minOf(maxWidth.value / size.width, maxHeight.value / size.height)
+        Box(Modifier.requiredSize(size.width.dp, size.height.dp).graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }) { content() }
     }
 }

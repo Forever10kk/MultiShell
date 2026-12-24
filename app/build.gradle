@@ -4,15 +4,23 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
 }
 
+def gecko = providers.gradleProperty('gecko').orNull
+def withGecko = gecko != null
+
 android {
     namespace 'app.multishell.browser'
-    compileSdk 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
     defaultConfig {
         applicationId 'app.multishell.browser'
         minSdk 35
         targetSdk 36
-        versionCode 1
-        versionName '0.1.0'
+        versionCode 2
+        versionName '0.2.0'
+        if (withGecko) {
+            ndk { abiFilters gecko }
+        }
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     buildTypes {
@@ -23,7 +31,29 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
         }
     }
-    buildFeatures { compose true }
+    sourceSets.main.java.srcDir(withGecko ? 'src/extended/java' : 'src/standard/java')
+    if (withGecko) {
+        sourceSets.main.assets.srcDir('src/extended/assets')
+        def generated = layout.buildDirectory.dir("generated/engineAssets")
+        def generateSettings = tasks.register("generateGeckoSettings") {
+            def script = file('src/main/assets/environment.js')
+            inputs.file(script)
+            outputs.dir(generated)
+            doLast {
+                def output = generated.get().file("compat/settings.js").asFile
+                output.parentFile.mkdirs()
+                output.setText('document.addEventListener("multishell-compat", e => {\n' +
+                    script.getText("UTF-8") + '(JSON.parse(e.detail)); document.dispatchEvent(new Event("multishell-applied"));\n}, {once:true});', "UTF-8")
+            }
+        }
+        sourceSets.main.assets.srcDir(generated)
+        tasks.named('preBuild').configure { dependsOn(generateSettings) }
+        packaging.jniLibs.useLegacyPackaging = true
+    }
+    buildFeatures {
+        compose true
+        buildConfig true
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -40,6 +70,15 @@ dependencies {
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.foundation:foundation'
     implementation 'androidx.webkit:webkit:1.15.0'
+    if (withGecko) {
+        implementation('org.mozilla.geckoview:geckoview:162.0.20261218144139') {
+            exclude group: 'org.jetbrains.kotlin'
+            exclude group: 'androidx.core'
+            exclude group: 'androidx.collection'
+            exclude group: 'androidx.lifecycle'
+            exclude group: 'androidx.annotation'
+        }
+    }
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20250517'
     androidTestImplementation composeBom

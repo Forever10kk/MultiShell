@@ -23,21 +23,43 @@ class CheckPageTest {
                     WebEngine.checkResponse(device.targetContext, req)
 
                 override fun onPageFinished(v: WebView, url: String) {
-                    v.evaluateJavascript(
-                        "['cookie', 'storage', 'agent'].map(id => document.getElementById(id).textContent)"
-                    ) { result.complete(it) }
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        v.evaluateJavascript(
+                            "['cookie','storage','agent','platform','language','timezone','geo','size','rtc','gl']" +
+                                ".map(id => document.getElementById(id).textContent)"
+                        ) { result.complete(it) }
+                    }, 120)
                 }
             }
             web.loadUrl(Address.CHECK)
         }
         try {
             val data = JSONArray(result.get(20, TimeUnit.SECONDS))
-            return List(3) { data.getString(it) }
+            return List(data.length()) { data.getString(it) }
         } finally {
             device.runOnMainSync {
                 WebEngine.flush(web)
                 web.destroy()
             }
+        }
+    }
+
+    @Test
+    fun pageReadsActualProfileOptions() {
+        val profile = Profile(name = "Emulation", env = Environment(platform = Platform.WINDOWS,
+            language = "fr-FR", zone = "Asia/Tokyo", location = Location(35.6, 139.7),
+            size = ScreenSize(1366, 768), rtc = Rtc.OFF, graphics = Graphics.OFF))
+        try {
+            val readings = readMarkers(profile)
+            assertTrue(readings[2].contains("Windows NT"))
+            assertEquals(listOf("Win32", "fr-FR", "Asia/Tokyo", "35.6, 139.7",
+                "1366 × 768 CSS px", "禁用或不可用", "禁用或不可用"), readings.drop(3))
+            val changed = readMarkers(profile.copy(env = Environment(platform = Platform.IOS, rtc = Rtc.RELAY)))
+            assertEquals("iPhone", changed[3])
+            assertEquals("仅中继", changed[8])
+            assertEquals(readings.take(2), changed.take(2))
+        } finally {
+            device.runOnMainSync { WebEngine.remove(profile.storageName) }
         }
     }
 

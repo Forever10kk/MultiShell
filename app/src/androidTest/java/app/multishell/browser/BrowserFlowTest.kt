@@ -9,6 +9,17 @@ class BrowserFlowTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
     @Test
+    fun engineManagerAndLanguageSwitch() {
+        ui.onNodeWithContentDescription("内核管理").performClick()
+        ui.onNodeWithText("Firefox · Gecko").assertExists()
+        ui.onNodeWithContentDescription("返回").performClick()
+        ui.onNodeWithText("EN").performClick()
+        ui.onNodeWithText("New profile").assertExists()
+        ui.onNodeWithText("中").performClick()
+        ui.onNodeWithText("新建环境").assertExists()
+    }
+
+    @Test
     fun createBrowseReplaceAddressAndDelete() {
         val name = "Test-" + System.currentTimeMillis()
         ui.onNodeWithText("新建环境").performClick()

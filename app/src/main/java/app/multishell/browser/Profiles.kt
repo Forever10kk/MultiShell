@@ -19,17 +19,18 @@ data class Profile(
     val home: String = "",
     val javaScript: Boolean = true,
     val thirdParty: Boolean = false,
-    val bookmarks: List<String> = emptyList()
+    val bookmarks: List<String> = emptyList(),
+    val env: Environment = Environment()
 ) {
     val storageName get() = "shell_$id"
 
-    fun userAgent(default: String): String = when (mode) {
-        AgentMode.MOBILE -> default
-        AgentMode.DESKTOP -> {
-            val chrome = Regex("""Chrome/[\d.]+""").find(default)?.value.orEmpty()
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chrome Safari/537.36"
-        }
-        AgentMode.CUSTOM -> customAgent
+    val desktop get() = if (env.platform == Platform.DEVICE) mode == AgentMode.DESKTOP else !env.platform.mobile
+
+    fun userAgent(default: String): String = when {
+        mode == AgentMode.CUSTOM -> customAgent
+        env.platform != Platform.DEVICE -> env.platform.userAgent(default)
+        mode == AgentMode.DESKTOP -> Platform.LINUX.userAgent(default)
+        else -> default
     }
 
     fun toggleBookmark(url: String): Profile {
@@ -42,11 +43,13 @@ data class Profile(
         .put("mode", mode.name).put("ua", customAgent).put("home", home)
         .put("js", javaScript).put("thirdParty", thirdParty)
         .put("bookmarks", JSONArray(bookmarks))
+        .put("environment", env.toJson())
 
     companion object {
         fun fromJson(obj: JSONObject): Profile {
             val bookmarks = obj.optJSONArray("bookmarks") ?: JSONArray()
             return Profile(
+                env = Environment.read(obj.optJSONObject("environment")),
                 id = UUID.fromString(obj.getString("id")).toString(),
                 name = obj.getString("name"),
                 color = obj.optInt("color").coerceIn(0, 5),
@@ -86,7 +89,7 @@ data class Library(val profiles: List<Profile>, val recent: String? = null) {
             "请输入最多 512 个可打印的英文字符、数字或符号作为 UA"
         profile.home.isNotBlank() && Address.site(profile.home) == null ->
             "主页需使用有效的 HTTPS 网址"
-        else -> null
+        else -> profile.env.validate()
     }
 
     fun encode(): String = JSONObject()

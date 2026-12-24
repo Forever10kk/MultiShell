@@ -7,6 +7,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.webkit.ProfileStore as WebProfiles
+import androidx.webkit.UserAgentMetadata
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
@@ -15,9 +17,24 @@ object WebEngine {
         WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
     }.getOrDefault(false)
 
+    fun provider() = runCatching { WebView.getCurrentWebViewPackage() }.getOrNull()
+
+    fun canScript() = runCatching {
+        WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+    }.getOrDefault(false)
+
+    fun load(web: WebView, url: String, profile: Profile) {
+        val language = profile.env.language
+        if (language.isBlank()) web.loadUrl(url)
+        else web.loadUrl(url, mapOf("Accept-Language" to language))
+    }
+
     // Use an immutable UUID. A renamed or re-created environment must never inherit another jar.
     @SuppressLint("SetJavaScriptEnabled")
     fun create(context: Context, profile: Profile): WebView {
+        val config = profile.env
+        check(config.channel == Channel.SYSTEM)
+        check(config.validate() == null)
         val web = WebView(context)
         try {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
@@ -39,9 +56,28 @@ object WebEngine {
                 setSupportZoom(true)
                 builtInZoomControls = true
                 displayZoomControls = false
-                useWideViewPort = true
-                loadWithOverviewMode = profile.mode == AgentMode.DESKTOP
+                useWideViewPort = config.size == null
+                loadWithOverviewMode = profile.desktop && config.size == null
                 userAgentString = profile.userAgent(userAgentString)
+            }
+            val platform = config.platform
+            if (platform != Platform.DEVICE &&
+                WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+                val metadata = UserAgentMetadata.Builder(WebSettingsCompat.getUserAgentMetadata(web.settings))
+                    .setPlatform(platform.title).setPlatformVersion(platform.version)
+                    .setMobile(platform.mobile).setBitness(64)
+                    .setArchitecture(if (platform.mobile) "arm" else "x86")
+                    .setModel(if (platform == Platform.IOS) "iPhone" else "")
+                WebSettingsCompat.setUserAgentMetadata(web.settings, metadata.build())
+            }
+            if (profile.javaScript && config.requiresScript) {
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                    val script = context.assets.open("environment.js").bufferedReader().use { it.readText() }
+                    val options = config.scriptSettings()
+                    WebViewCompat.addDocumentStartJavaScript(web, script + "(" + options + ");", setOf("*"))
+                } else {
+                    error("Document start scripts are unavailable")
+                }
             }
             web.importantForAutofill = WebView.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
             return web
@@ -77,14 +113,20 @@ object WebEngine {
     }
 
     // This reserved origin is served in-process. Never send the check identifiers to a server.
-    fun checkResponse(context: Context, request: WebResourceRequest): WebResourceResponse? {
+    fun checkResponse(context: Context, request: WebResourceRequest, english: Boolean = false): WebResourceResponse? {
         if (request.url.host != Address.CHECK_HOST) return null
+        val provider = provider()
+        val version = org.json.JSONObject.quote(
+            (provider?.packageName ?: "WebView") + " · " + (provider?.versionName ?: "?"))
+        val page = context.assets.open("check.html").bufferedReader().use { it.readText() }
+            .replace("/*WEBVIEW*/null", version)
+            .replace("/*ENGLISH*/false", english.toString())
         return WebResourceResponse(
             "text/html", "UTF-8", 200, "OK", mapOf(
                 "Cache-Control" to "no-store",
                 "Content-Security-Policy" to "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'",
                 "Referrer-Policy" to "no-referrer"
-            ), context.assets.open("check.html")
+            ), page.byteInputStream()
         )
     }
 }

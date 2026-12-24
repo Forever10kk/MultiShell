@@ -1,5 +1,6 @@
 package app.multishell.browser
 
+import androidx.core.content.edit
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -23,6 +24,7 @@ class MainActivity : ComponentActivity() {
         val store = ProfileStore(this)
         val initial = runCatching { store.read() }.getOrNull()
         val supported = WebEngine.supported()
+        val preferences = getSharedPreferences("interface", MODE_PRIVATE)
         if (initial != null && supported) WebEngine.cleanup(initial.profiles)
 
         setContent {
@@ -32,8 +34,14 @@ class MainActivity : ComponentActivity() {
                         if (initial == null) {
                             Text("无法读取本地配置。为保护现有环境，已停止写入。", Modifier.padding(24.dp))
                         } else {
-                            MultiShell(initial, supported, store) {
-                                Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show()
+                            var english by remember { mutableStateOf(preferences.getBoolean("en", false)) }
+                            CompositionLocalProvider(LocalWords provides Words(english)) {
+                                MultiShell(initial, supported, store, {
+                                    english = !english
+                                    preferences.edit { putBoolean("en", english) }
+                                }) {
+                                    Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show()
+                                }
                             }
                         }
                     }
@@ -46,7 +54,7 @@ class MainActivity : ComponentActivity() {
 private data class Session(val id: String, val check: Boolean)
 
 @Composable
-private fun MultiShell(initial: Library, supported: Boolean, store: ProfileStore, message: (String) -> Unit) {
+private fun MultiShell(initial: Library, supported: Boolean, store: ProfileStore, toggleLanguage: () -> Unit, message: (String) -> Unit) {
     var library by remember { mutableStateOf(initial) }
     var editor by remember { mutableStateOf<Profile?>(null) }
     var session by remember { mutableStateOf<Session?>(null) }
@@ -55,26 +63,38 @@ private fun MultiShell(initial: Library, supported: Boolean, store: ProfileStore
         library = new
     }
 
+    val t = LocalWords.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var engines by remember { mutableStateOf(false) }
     val active = session
     if (active != null) {
-        Browser(library.profiles.first { it.id == active.id }, active.check,
-            save = { update(library.save(it)) }, leave = { session = null })
+        val profile = library.profiles.first { it.id == active.id }
+        CompositionLocalProvider(LocalWords provides t.localized(profile.env.ui)) {
+            Browser(profile, active.check, save = { update(library.save(it)) }, leave = { session = null })
+        }
         return
     }
     Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
         val editing = editor
-        if (editing != null) {
+        if (engines) {
+            Engines { engines = false }
+        } else if (editing != null) {
             Editor(editing, library, close = { editor = null }) {
                 update(library.save(it))
                 editor = null
             }
         } else {
-            Dashboard(library, supported,
+            Dashboard(library, supported, toggleLanguage, { engines = true },
                 launch = { profile, inspect ->
-                    if (supported) {
+                    val system = profile.env.channel == Channel.SYSTEM
+                    if ((!system && !OptionalEngine.available) || (system && !supported)) {
+                        engines = true
+                    } else if (system && profile.javaScript && profile.env.requiresScript && !WebEngine.canScript()) {
+                        message(t("当前内核不支持页面模拟，请更新 WebView。", "Update WebView for page simulations."))
+                    } else {
                         update(library.copy(recent = profile.id))
                         session = Session(profile.id, inspect)
-                    } else message("无法启动隔离环境，请更新系统 WebView。")
+                    }
                 },
                 edit = { editor = it },
                 remove = { profile, reset ->
@@ -83,8 +103,11 @@ private fun MultiShell(initial: Library, supported: Boolean, store: ProfileStore
                         update(Library(library.profiles.map { if (it.id == profile.id) fresh else it },
                             if (library.recent == profile.id) fresh.id else library.recent))
                     } else update(library.remove(profile.id))
-                    if (!WebEngine.remove(profile.storageName)) {
-                        message("旧环境已停用，下次应用进程重新启动时将重试清理数据。")
+                    runCatching { OptionalEngine.clear(context, profile.storageName) }.onFailure {
+                        message(t("Gecko 数据清理失败，旧环境已停用。", "Gecko cleanup failed. The old profile is disabled."))
+                    }
+                    if (supported && !WebEngine.remove(profile.storageName)) {
+                        message(t("旧环境已停用，下次启动时重试清理。", "The old profile is disabled. Cleanup will retry at startup."))
                     }
                 })
         }
