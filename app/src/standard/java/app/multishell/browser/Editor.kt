@@ -92,10 +92,19 @@ fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile
                         Box(Modifier.weight(1f)) {
                             Note(if (env.channel == Channel.SYSTEM) WebEngine.provider()?.versionName ?: t("系统内核不可用", "Unavailable")
                                 else if (installed) t("此版本已就绪", "Ready")
-                                else t("请先下载所选版本", "Download this version first"))
+                                else t("请先下载或导入所选版本", "Download or import this version first"))
                         }
                         TextButton({ manager = true }) {
                             Text(if (installed) t("内核管理", "Manage engines") else t("下载内核", "Download"))
+                        }
+                    }
+                    if (env.channel.singleProfile) {
+                        val other = library.profiles.firstOrNull { it.id != draft.id && it.env.channel == env.channel }
+                        if (other == null) {
+                            Note(t("此版本只能绑定一个环境，部分页面设置会在加载后生效。", "One profile only. Some options apply after page load."), true)
+                        } else {
+                            Note(t("「${other.name}」也选择了此版本。只有首次使用它的环境能打开，请为其他环境选择不同版本。",
+                                "Also selected by ${other.name}. Only the first profile to use it can open it. Choose a different version for other profiles."), true)
                         }
                     }
                     if (env.channel.previous) Note(t("历史版本仅供测试，请勿使用敏感账号。", "Older version for tests only."), true)
@@ -162,7 +171,9 @@ fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile
                         draft = draft.copy(javaScript = it)
                     }
                     HorizontalDivider()
-                    Toggle(t("第三方 Cookie", "Third-party cookies"), t("部分跨站登录需要开启", "For some cross-site logins"), draft.thirdParty) {
+                    if (env.channel.singleProfile) {
+                        Note(t("此版本的第三方 Cookie 由内核管理。", "This version manages third-party cookies internally."))
+                    } else Toggle(t("第三方 Cookie", "Third-party cookies"), t("部分跨站登录需要开启", "For some cross-site logins"), draft.thirdParty) {
                         draft = draft.copy(thirdParty = it)
                     }
                 }

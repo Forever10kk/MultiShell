@@ -68,4 +68,18 @@ class EnvironmentTest {
             assertEquals(env, Environment.read(env.toJson()))
         }
     }
+
+    @Test fun componentsAreCompatibleWithPreviouslyInstalledBuilds() {
+        assertEquals(setOf(Channel.C158, Channel.C158_PREVIOUS, Channel.GECKO, Channel.GECKO161),
+            Channel.entries.filter { it.revision == 3 }.toSet())
+        val entries = Channel.entries.filterNot { it == Channel.SYSTEM }
+        entries.forEach {
+            assertTrue(it.revision in 3..4)
+            assertEquals("0.${it.revision}.0", it.revisionName)
+        }
+        assertEquals((152..162).toSet(), entries.filter { it.family == Family.FIREFOX }
+            .map { it.version.substringBefore('.').toInt() }.toSet())
+        assertEquals(setOf(152,154,156,158), entries.filter { it.family == Family.CHROMIUM }
+            .map { it.version.substringBefore('.').toInt() }.toSet())
+    }
 }

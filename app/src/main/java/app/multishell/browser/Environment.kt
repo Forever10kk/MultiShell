@@ -13,13 +13,32 @@ enum class Channel(val family: Family, val key: String, val version: String) {
     SYSTEM(Family.WEBVIEW, "base", ""),
     C158(Family.CHROMIUM, "c158108", "158.0.8127.108"),
     C158_PREVIOUS(Family.CHROMIUM, "c15818", "158.0.8127.18"),
+    C156(Family.CHROMIUM, "c15696", "156.0.8078.96"),
+    C154(Family.CHROMIUM, "c15498", "154.0.8037.98"),
+    C152(Family.CHROMIUM, "c15282", "152.0.7977.82"),
     GECKO(Family.FIREFOX, "g162", "162.0"),
-    GECKO161(Family.FIREFOX, "g161", "161.0");
+    GECKO161(Family.FIREFOX, "g161", "161.0"),
+    GECKO160(Family.FIREFOX, "g160", "160.0"),
+    GECKO159(Family.FIREFOX, "g159", "159.0"),
+    GECKO158(Family.FIREFOX, "g158", "158.0"),
+    GECKO157(Family.FIREFOX, "g157", "157.0"),
+    GECKO156(Family.FIREFOX, "g156", "156.0"),
+    GECKO155(Family.FIREFOX, "g155", "155.0"),
+    GECKO154(Family.FIREFOX, "g154", "154.0"),
+    GECKO153(Family.FIREFOX, "g153", "153.0"),
+    GECKO152(Family.FIREFOX, "g152", "152.0");
 
     val title get() = (family.title + " " + version).trim()
     val packageName get() = "app.multishell.browser.engine.$key"
     val nativeLibrary get() = if (family == Family.FIREFOX) "libxul.so" else "libcef.so"
-    val previous get() = this == GECKO161 || this == C158_PREVIOUS
+    val previous get() = this != SYSTEM && this != C158 && this != GECKO
+    // Component revisions are independent of the launcher version.
+    val revision get() = when (this) {
+        C158, C158_PREVIOUS, GECKO, GECKO161 -> 3
+        else -> 4
+    }
+    val revisionName get() = "0.$revision.0"
+    val singleProfile get() = this == C154 || this == C152
     val fileId get() = (if (family == Family.FIREFOX) "Gecko" else "Chromium") + "-" + version
 }
 

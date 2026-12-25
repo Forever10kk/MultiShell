@@ -5,14 +5,30 @@ plugins {
 
 def engine = providers.gradleProperty('engine').getOrElse('base')
 def cpu = providers.gradleProperty('abi').getOrElse('arm64-v8a')
-def geckos = [g162:'162.0.20261218144139', g161:'161.0.20261130185826']
-def cefVersions = [c158108:'0.24.0', c15818:'0.23.0']
+def geckos = [g162:'162.0.20261218144139', g161:'161.0.20261130185826',
+    g160:'160.0.20261116130455',
+    g159:'159.0.20261102144711',
+    g158:'158.0.20261021001945',
+    g157:'157.0.20261005135250',
+    g156:'156.0.20260921121718',
+    g155:'155.0.20260903215306',
+    g154:'154.0.20260824154132',
+    g153:'153.0.20260810162159',
+    g152:'152.0.20260713164047']
+def cefVersions = [c158108:'0.24.0', c15818:'0.23.0', c15696:'0.21.0', c15498:'0.9.4', c15282:'0.8.9']
+def chromium = [c158108:'158.0.8127.108', c15818:'158.0.8127.18', c15696:'156.0.8078.96', c15498:'154.0.8037.98', c15282:'152.0.7977.82']
+def legacyCef = engine in ['c15498','c15282']
+def original = engine in ['c158108','c15818','g162','g161']
 def withGecko = geckos.containsKey(engine)
 def withCef = cefVersions.containsKey(engine)
 def pack = withGecko || withCef
 if (!pack && engine != 'base') throw new GradleException("Unknown engine: $engine")
 if (!(cpu in ['arm64-v8a','x86_64'])) throw new GradleException("Unknown ABI: $cpu")
 if (withCef) apply plugin: 'com.cefrium'
+// The monolithic SDK bundles ListenableFuture in its own classes.jar.
+if (legacyCef) configurations.configureEach {
+    exclude group: 'com.google.guava', module: 'listenablefuture'
+}
 
 android {
     namespace 'app.multishell.browser'
@@ -24,13 +40,13 @@ android {
         applicationId 'app.multishell.browser'
         minSdk 35
         targetSdk 36
-        versionCode 3
-        versionName '0.3.0'
+        versionCode = original ? 3 : 4
+        versionName = original ? '0.3.0' : '0.4.0'
         buildConfigField 'String', 'ENGINE', '"' + engine + '"'
         if (pack) {
             applicationIdSuffix ".engine.$engine"
             manifestPlaceholders = [engineName: "MultiShell · " + (withGecko ? "Gecko " + engine.substring(1) :
-                "Chromium " + (engine == "c158108" ? "158.0.8127.108" : "158.0.8127.18"))]
+                "Chromium " + chromium[engine])]
             ndk { abiFilters cpu }
         }
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
@@ -43,11 +59,14 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
         }
     }
-    sourceSets.main.kotlin.srcDir(withGecko ? 'src/extended/java' : withCef ? 'src/chromium/java' : 'src/standard/java')
+    sourceSets.main.kotlin.srcDir(withGecko ? 'src/extended/java' : legacyCef ? 'src/legacy/java' : withCef ? 'src/chromium/java' : 'src/standard/java')
     if (pack) {
         sourceSets.main.kotlin.srcDir('src/pack/java')
         sourceSets.main.manifest.srcFile('src/pack/AndroidManifest.xml')
         packaging.jniLibs.useLegacyPackaging = true
+    }
+    if (withCef && !legacyCef) {
+        sourceSets.main.kotlin.srcDir(engine == 'c15696' ? 'src/cef156/java' : 'src/cef158/java')
     }
     if (withCef) {
         packaging.dex.useLegacyPackaging = true
@@ -93,7 +112,9 @@ dependencies {
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.foundation:foundation'
     implementation 'androidx.webkit:webkit:1.15.0'
-    if (withCef) {
+    if (legacyCef) {
+        implementation "com.cefrium:cefrium-sdk-libre:${cefVersions[engine]}"
+    } else if (withCef) {
         implementation "com.cefrium:cefrium-sdk-core:${cefVersions[engine]}"
         implementation "com.cefrium:cefrium-native-libre-${cpu}:${cefVersions[engine]}"
     }

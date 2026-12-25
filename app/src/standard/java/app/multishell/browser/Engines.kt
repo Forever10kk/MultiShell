@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,9 +21,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.*
 import java.io.File
+import java.io.InputStream
 import java.net.URL
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
@@ -29,9 +33,9 @@ import javax.net.ssl.HttpsURLConnection
 
 class EnginePackage(val channel: Channel) {
     val abi = Build.SUPPORTED_ABIS.firstOrNull { it == "arm64-v8a" || it == "x86_64" }
-    private val version = BuildConfig.VERSION_NAME
+    private val version = channel.revisionName
     val name = "MultiShell-$version-${channel.fileId}-$abi.apk"
-    private val resource = "${channel.fileId}-$abi.zip"
+    val resource = "${channel.fileId}-$abi.zip"
     val url = "https://github.com/Forever10kk/MultiShell/releases/download/engines-$version/$resource"
 
     fun file(context: Context) = File(context.cacheDir, "engines/$name")
@@ -40,7 +44,7 @@ class EnginePackage(val channel: Channel) {
         if (channel == Channel.SYSTEM) return WebEngine.supported()
         val pm = context.packageManager
         val installed = pm.getPackageInfo(channel.packageName, PackageManager.PackageInfoFlags.of(0L))
-        installed.longVersionCode == BuildConfig.VERSION_CODE.toLong() && installed.versionName == version &&
+        installed.longVersionCode == channel.revision.toLong() && installed.versionName == version &&
             pm.checkSignatures(context.packageName, channel.packageName) == PackageManager.SIGNATURE_MATCH
     }.getOrDefault(false)
 
@@ -52,54 +56,66 @@ class EnginePackage(val channel: Channel) {
         val apk = pm.getPackageArchiveInfo(file.path, flags) ?: return false
         val app = pm.getPackageInfo(context.packageName, flags)
         val signer = app.signingInfo?.apkContentsSigners?.singleOrNull() ?: return false
-        apk.packageName == channel.packageName && apk.longVersionCode == app.longVersionCode &&
+        apk.packageName == channel.packageName && apk.longVersionCode == channel.revision.toLong() &&
             apk.versionName == version && apk.signingInfo?.apkContentsSigners?.singleOrNull() == signer &&
             ZipFile(file).use { it.getEntry("lib/$abi/${channel.nativeLibrary}") != null }
     }.getOrDefault(false)
 
-    suspend fun download(context: Context, report: (Int) -> Unit) = withContext(Dispatchers.IO) {
-        check(abi != null)
+    suspend fun prepare(context: Context, source: Uri?, report: (Int) -> Unit) = withContext(Dispatchers.IO) {
+        check(abi != null && channel != Channel.SYSTEM)
         val dest = file(context)
-        dest.parentFile!!.mkdirs()
-        val part = File(dest.parentFile, name + ".part.apk")
-        val connection = URL(url).openConnection() as HttpsURLConnection
+        check(dest.parentFile!!.let { it.isDirectory || it.mkdirs() })
+        val part = File.createTempFile("component-", ".part.apk", dest.parentFile)
         try {
-            connection.connectTimeout = 20_000
-            connection.readTimeout = 35_000
-            connection.setRequestProperty("Accept-Encoding", "identity")
-            check(connection.responseCode == 200 && connection.url.protocol == "https")
-            val size = connection.contentLengthLong
-            check(size in 1..260_000_000L)
-            ZipInputStream(connection.inputStream.buffered()).use { input ->
-                val entry = requireNotNull(input.nextEntry)
-                check(entry.name == "engine.apk" && entry.size in 1..size)
-                part.outputStream().buffered().use { out ->
-                    val bytes = ByteArray(128 * 1024)
-                    var count = 0L
-                    var last = -1
-                    while (true) {
-                        ensureActive()
-                        val n = input.read(bytes)
-                        if (n == -1) break
-                        count += n
-                        check(count <= entry.size)
-                        out.write(bytes, 0, n)
-                        val percent = (100 * count / entry.size).toInt()
-                        if (last != percent) {
-                            last = percent
-                            withContext(Dispatchers.Main) { report(percent) }
-                        }
-                    }
-                    check(count == entry.size)
-                }
+            if (source == null) {
+                val connection = URL(url).openConnection() as HttpsURLConnection
+                try {
+                    connection.connectTimeout = 20_000
+                    connection.readTimeout = 35_000
+                    connection.setRequestProperty("Accept-Encoding", "identity")
+                    check(connection.responseCode == 200 && connection.url.protocol == "https")
+                    check(connection.contentLengthLong in 1..MAX_BYTES)
+                    unpack(connection.inputStream, part, report)
+                } finally { connection.disconnect() }
+            } else {
+                require(source.scheme == "content")
+                unpack(requireNotNull(context.contentResolver.openInputStream(source)), part, report)
             }
+            ensureActive()
             check(verify(context, part))
             check(part.renameTo(dest))
-        } finally {
-            connection.disconnect()
-            part.delete()
+        } finally { part.delete() }
+    }
+
+    // The local picker and the network path both verify the same signed component.
+    private suspend fun unpack(raw: InputStream, part: File, report: (Int) -> Unit) {
+        ZipInputStream(raw.buffered()).use { input ->
+            val entry = requireNotNull(input.nextEntry)
+            check(entry.name == "engine.apk" && entry.method == java.util.zip.ZipEntry.STORED &&
+                entry.size in 1..MAX_BYTES && entry.compressedSize == entry.size)
+            part.outputStream().buffered().use { out ->
+                val bytes = ByteArray(128 * 1024)
+                var count = 0L
+                var last = -1
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val n = input.read(bytes)
+                    if (n == -1) break
+                    count += n
+                    check(count <= entry.size)
+                    out.write(bytes, 0, n)
+                    val percent = (100 * count / entry.size).toInt()
+                    if (last != percent) {
+                        last = percent
+                        withContext(Dispatchers.Main) { report(percent) }
+                    }
+                }
+                check(count == entry.size)
+            }
         }
     }
+
+    companion object { private const val MAX_BYTES = 260_000_000L }
 
     fun install(context: Context) {
         val uri = FileProvider.getUriForFile(context, context.packageName + ".engines", file(context))
@@ -136,6 +152,24 @@ fun Engines(initial: Channel = Channel.C158, close: () -> Unit) {
         }
         checking = false
     }
+    fun prepare(source: Uri?) {
+        if (job?.isActive == true) return
+        job = scope.launch {
+            error = false
+            progress = 0
+            try {
+                pack.prepare(ctx, source) { progress = it }
+                ready = true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = true
+            } finally { progress = -1 }
+        }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) prepare(uri)
+    }
     val leave = { if (progress >= 0) cancel = true else close() }
     BackHandler { leave() }
     Column(Modifier.fillMaxSize()) {
@@ -146,13 +180,14 @@ fun Engines(initial: Channel = Channel.C158, close: () -> Unit) {
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            EngineCard(t("下载内核", "Download engine"), Glyph.PLANET, pack.abi.orEmpty()) {
+            EngineCard(t("选择内核", "Choose engine"), Glyph.PLANET, pack.abi.orEmpty()) {
                 if (progress < 0) {
                     Choice(t("内核类型", "Engine"), selected.family, listOf(Family.CHROMIUM, Family.FIREFOX),
                         { it.title }) { family -> if (family != selected.family) selected = Channel.entries.first { it.family == family } }
                     HorizontalDivider()
                     VersionPicker(selected) { selected = it }
                 } else Note(selected.title)
+                if (selected.singleProfile) Note(t("此历史版本只支持一个环境。切换到另一环境前需清除原环境数据或卸载该组件。页面配置在加载完成后应用。", "One profile per legacy version. Clear its site data or uninstall that component before reuse. Page options apply after loading."), true)
                 if (selected.previous) Note(t("历史版本仅供兼容性测试，请勿用于敏感账号。", "Older build for testing. Avoid sensitive accounts."), true)
                 Note(if (selected.family == Family.CHROMIUM)
                     t("开源 Chromium · Cefrium 独立内核，非 Google Chrome 应用。", "Open-source Chromium via Cefrium, independent of Google Chrome.")
@@ -167,38 +202,30 @@ fun Engines(initial: Channel = Channel.C158, close: () -> Unit) {
                     progress >= 0 -> {
                         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
                         Note(if (progress == 100) t("正在核验签名…", "Verifying signature…") else "$progress%")
-                        TextButton({ job?.cancel() }) { Text(t("取消下载", "Cancel download")) }
+                        TextButton({ job?.cancel() }) { Text(t("取消操作", "Cancel download")) }
                     }
                     ready -> {
-                        Note(t("下载完成 · 签名已核验", "Downloaded · Verified"))
+                        Note(t("组件已就绪 · 签名已核验", "Ready · Verified"))
                         if (!installAllowed) Note(t("请允许 MultiShell 安装应用，返回后点确认安装。",
                             "Allow MultiShell to install apps, then return to confirm."))
                         Primary(if (installAllowed) t("确认安装", "Install") else t("允许安装", "Allow installation"), Glyph.CHECK) {
                             runCatching {
                                 if (installAllowed) pack.install(ctx)
                                 else ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    Uri.parse("package:" + ctx.packageName)))
+                                    "package:${ctx.packageName}".toUri()))
                             }.onFailure { error = true }
                         }
                     }
-                    else -> Primary(t("下载 ", "Download ") + selected.version, Glyph.NEXT) {
-                        job = scope.launch {
-                            error = false
-                            progress = 0
-                            try {
-                                pack.download(ctx) { progress = it }
-                                ready = true
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                error = true
-                            } finally { progress = -1 }
-                        }
+                    else -> {
+                        Primary(t("下载 ", "Download ") + selected.version, Glyph.NEXT) { prepare(null) }
+                        OutlinedButton({ picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                            Modifier.fillMaxWidth()) { Text(t("从本地导入 ZIP", "Import ZIP from device")) }
+                        Note(t("本地文件无需解压", "Import without extracting") + " · " + pack.resource)
                     }
                 }
-                if (error) Note(t("未能完成，请检查 GitHub 连接、剩余空间和安装权限后重试。", "Check GitHub connectivity, storage and installation permissions."), true)
+                if (error) Note(t("操作未完成。请检查所选版本、架构、文件签名、网络和存储空间。", "Check the version, architecture, signature, connection and available space."), true)
             }
-            Note(t("从本项目 GitHub 下载签名内核包（约 95–155 MB）。由 Android 确认安装。不同版本可以同时保留，登录数据各自独立。", "Download signed packs from GitHub (95–155 MB). Confirm installation in Android. Versions coexist with separate site data."))
+            Note(t("可从 GitHub 下载或导入本地签名组件。安装需 Android 确认，各版本分开保存网站数据。", "Download components from GitHub or import signed ZIP files. Confirm installation in Android. Each version has separate site data."))
             val provider = WebEngine.provider()
             EngineCard("Chromium · WebView", Glyph.GLOBE, provider?.versionName ?: "—") {
                 Note(if (WebEngine.supported()) t("系统提供 · 已就绪", "Provided by Android · Ready")
@@ -208,9 +235,9 @@ fun Engines(initial: Channel = Channel.C158, close: () -> Unit) {
         }
     }
     if (cancel) AlertDialog(onDismissRequest = { cancel = false },
-        title = { Text(t("离开会取消下载", "Leaving cancels the download")) },
+        title = { Text(t("离开会取消操作", "Leaving cancels the download")) },
         confirmButton = { TextButton({ job?.cancel(); close() }) { Text(t("离开", "Leave")) } },
-        dismissButton = { TextButton({ cancel = false }) { Text(t("继续下载", "Keep downloading")) } })
+        dismissButton = { TextButton({ cancel = false }) { Text(t("继续操作", "Keep downloading")) } })
 }
 
 @Composable
@@ -223,7 +250,7 @@ fun VersionPicker(current: Channel, select: (Channel) -> Unit) {
         onPauseOrDispose {}
     }
     Choice(t("内核版本", "Version"), current, Channel.entries.filter { it.family == current.family },
-        { it.version + if (it in installed) t(" · 已安装", " · Installed") else "" }, onPick = select)
+        { it.version + if (it in installed) t(" · 已安装", " · Installed") else t(" · 可下载", " · Online") }, onPick = select)
 }
 
 @Composable

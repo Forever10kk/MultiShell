@@ -22,3 +22,4 @@ keystore.properties
 *.dpapi
 *.pem
 *.key
+/内核组件-*/

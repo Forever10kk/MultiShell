@@ -8,6 +8,18 @@
         <package android:name="app.multishell.browser.engine.g161" />
         <package android:name="app.multishell.browser.engine.c158108" />
         <package android:name="app.multishell.browser.engine.c15818" />
+        <package android:name="app.multishell.browser.engine.c15696" />
+        <package android:name="app.multishell.browser.engine.c15498" />
+        <package android:name="app.multishell.browser.engine.c15282" />
+        <package android:name="app.multishell.browser.engine.g160" />
+        <package android:name="app.multishell.browser.engine.g159" />
+        <package android:name="app.multishell.browser.engine.g158" />
+        <package android:name="app.multishell.browser.engine.g157" />
+        <package android:name="app.multishell.browser.engine.g156" />
+        <package android:name="app.multishell.browser.engine.g155" />
+        <package android:name="app.multishell.browser.engine.g154" />
+        <package android:name="app.multishell.browser.engine.g153" />
+        <package android:name="app.multishell.browser.engine.g152" />
     </queries>
     <application
         android:allowBackup="false"
