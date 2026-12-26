@@ -13,6 +13,7 @@ import android.content.pm.ApplicationInfo
 import android.content.res.loader.ResourcesLoader
 import android.content.res.loader.ResourcesProvider
 import android.os.Bundle
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.util.Log
@@ -119,9 +120,25 @@ class ShellApplication : Application(), Application.ActivityLifecycleCallbacks {
             renderer = RendererFiles(dir, applicationInfo)
             val sdk = classLoader.loadClass("com.cefrium.Cefrium")
             sdk.methods.find { it.name == "setDataDirectory" }?.invoke(null, getDir("cefrium", MODE_PRIVATE))
-            val start = if (dir.name in listOf("c15282", "c15498")) "initialize" else "setupProcess"
-            sdk.getMethod(start, Context::class.java).invoke(null, this)
+            sdk.getMethod("setupProcess", Context::class.java).invoke(null, this)
+            if (dir.name == "c15282" || dir.name == "c15498") {
+                if (Build.VERSION.SDK_INT >= 37) useJavaRenderers()
+                sdk.getMethod("initialize", Context::class.java).invoke(null, this)
+            }
         }
+    }
+
+    // Android 17 enables JVM-free renderers. Unlike Cefrium 0.21+, 0.8.9
+    // and 0.9.4 don't check for NativeOnlySandboxedProcessService0 first.
+    // Select the host's isolated Java service before Chromium caches its choice.
+    private fun useJavaRenderers() {
+        val api = classLoader.loadClass("org.chromium.base.CommandLine")
+        if (api.getMethod("isInitialized").invoke(null) != true) {
+            api.getMethod("init", Array<String>::class.java).invoke(null, null as Any?)
+        }
+        val flags = api.getMethod("getInstance").invoke(null)
+        api.getMethod("appendSwitchWithValue", String::class.java, String::class.java)
+            .invoke(flags, "javaless-renderers", "disabled")
     }
 
     private fun withEngine(intent: Intent): Intent {

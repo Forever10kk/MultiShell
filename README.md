@@ -2,9 +2,9 @@
 
 在 Android 15 及以上设备上为工作、个人和测试账号建立独立浏览环境。环境分别保留登录状态和书签，可以指定实际的内核版本、系统标识和网页显示设置。
 
-**0.8.0 轻量版**提供 7 个设备模板和 24 项本机自检，支持在应用内下载并直接使用 16 个内核版本。主 APK 不含 Chromium 或 Gecko。内核只保存在 MultiShell 私有目录中，不会打开系统安装器，也无需授予「安装未知应用」权限。
+**0.8.1 轻量版**提供 7 个设备模板和 24 项本机自检，支持在应用内下载并直接使用 16 个内核版本。主 APK 不含 Chromium 或 Gecko。内核只保存在 MultiShell 私有目录中，不会打开系统安装器，也无需授予「安装未知应用」权限。
 
-[下载 MultiShell 0.8.0 轻量 APK](https://github.com/Forever10kk/MultiShell/releases/download/v0.8.0/MultiShell-0.8.0.apk) · [更新说明与 SHA-256](https://github.com/Forever10kk/MultiShell/releases/tag/v0.8.0) · [历史版本](https://github.com/Forever10kk/MultiShell/releases)
+[下载 MultiShell 0.8.1 轻量 APK](https://github.com/Forever10kk/MultiShell/releases/download/v0.8.1/MultiShell-0.8.1.apk) · [更新说明与 SHA-256](https://github.com/Forever10kk/MultiShell/releases/tag/v0.8.1) · [历史版本](https://github.com/Forever10kk/MultiShell/releases)
 
 <p align="center">
   <img src="docs/home.png" width="30%" alt="环境首页">
@@ -20,7 +20,9 @@
 4. 离线时可点「从本地导入 ZIP」，选择页面显示的同名文件，无需解压。大多数手机使用 `arm64-v8a`，请以管理页显示的架构为准。Chromium 158 和 Gecko 161、162 在 [0.3.0 资源区](https://github.com/Forever10kk/MultiShell/releases/tag/engines-0.3.0)，其余版本在 [0.4.0 资源区](https://github.com/Forever10kk/MultiShell/releases/tag/engines-0.4.0)。
 5. 「移除内核」只删除对应版本的程序文件，保留环境配置和网站数据。重新下载同一版本后可以继续使用。下载、导入和移除时请留在管理页。
 
-**从 0.5.0 至 0.7.0 升级**可以直接使用之前在 MultiShell 内下载的内核，保留环境、书签及网站数据。旧环境保留原有界面语言和手填的 WebGL 标识。
+**0.8.1** 修复了 Android 17 上 Chromium 152 和 154 首次打开网页或进入自检时闪退的问题。[查看复现步骤和回归结果](docs/android17-renderer.md)。
+
+**从 0.5.0 至 0.8.0 升级**可以直接使用之前在 MultiShell 内下载的内核，保留环境、书签及网站数据。旧环境保留原有界面语言和手填的 WebGL 标识。
 
 **从 0.4.0 或更早版本升级**会保留主应用中的环境、书签和系统 WebView 数据。原先单独安装的内核无法直接复用，需重新下载或导入原 ZIP。旧组件中的登录状态不会自动迁移，首次使用新版内核时需要重新登录。升级不会卸载旧组件或清除其数据。确认无需旧数据后，可在 Android 系统设置里手动卸载旧组件。
 
@@ -117,7 +119,7 @@ Chromium 152 和 154 的旧版 SDK 仅有单一存储空间。**这两个版本�
 ./gradlew -Pengine=c158108 -Pabi=arm64-v8a assembleRelease
 ```
 
-`engine` 可选 `base`、`c158108`、`c15818`、`c15696`、`c15498`、`c15282` 和 `g152` 至 `g162`。`abi` 可选 `arm64-v8a` 和 `x86_64`。不同构建共用输出路径 `app/build/outputs/apk/release/app-release-unsigned.apk`，下一次构建前请另存。使用同一密钥签名主应用和各版本的内核包，密钥不随源码分发。主程序使用 0.8.0，内核资源复用 0.3.0 和 0.4.0 的签名组件。自行发行需调整 [下载地址和文件名](app/src/standard/java/app/multishell/browser/Engines.kt)。内核包以 `MultiShell-0.3.0-Gecko-162.0-arm64-v8a.apk` 等名称另存，使用 [组件打包脚本](tools/pack-engine.ps1) 生成资源 ZIP。签名后、构建主程序前，按打包脚本输出更新[内核摘要表](app/src/standard/assets/engine-sha256.txt)。表中为 ZIP 内 engine.apk 的 SHA-256、两个空格和 ZIP 文件名。打包或重签内核后都要重新核对。主程序只分发轻量 APK。调试包使用不同包名，无法加载正式发布的内核包。
+`engine` 可选 `base`、`c158108`、`c15818`、`c15696`、`c15498`、`c15282` 和 `g152` 至 `g162`。`abi` 可选 `arm64-v8a` 和 `x86_64`。不同构建共用输出路径 `app/build/outputs/apk/release/app-release-unsigned.apk`，下一次构建前请另存。使用同一密钥签名主应用和各版本的内核包，密钥不随源码分发。主程序使用 0.8.1，内核资源复用 0.3.0 和 0.4.0 的签名组件。自行发行需调整 [下载地址和文件名](app/src/standard/java/app/multishell/browser/Engines.kt)。内核包以 `MultiShell-0.3.0-Gecko-162.0-arm64-v8a.apk` 等名称另存，使用 [组件打包脚本](tools/pack-engine.ps1) 生成资源 ZIP。签名后、构建主程序前，按打包脚本输出更新[内核摘要表](app/src/standard/assets/engine-sha256.txt)。表中为 ZIP 内 engine.apk 的 SHA-256、两个空格和 ZIP 文件名。打包或重签内核后都要重新核对。主程序只分发轻量 APK。调试包使用不同包名，无法加载正式发布的内核包。
 
 - [系统 WebView](app/src/main/java/app/multishell/browser/WebEngine.kt) 在加载前绑定独立 Profile。[内核管理](app/src/standard/java/app/multishell/browser/Engines.kt) 校验包名、版本、签名和架构。[内核存储](app/src/standard/java/app/multishell/browser/EngineStorage.kt) 比对主 APK 中的 SHA-256，写入只读文件，解压完成后一次性启用该版本。
 - [运行进程](app/src/standard/java/app/multishell/host/EngineFactory.kt) 按环境标识与内核版本分开存储数据。每次打开环境只加载一个版本，退出浏览时结束该进程。[Chromium 渲染服务](app/src/standard/java/app/multishell/host/RendererService.kt) 使用 Android 隔离进程和只读文件描述符。主 APK 仅包含所需的加载代码。

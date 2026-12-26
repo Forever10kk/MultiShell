@@ -40,8 +40,8 @@ android {
         applicationId 'app.multishell.browser'
         minSdk 35
         targetSdk 36
-        versionCode = !pack ? 8 : original ? 3 : 4
-        versionName = !pack ? '0.8.0' : original ? '0.3.0' : '0.4.0'
+        versionCode = !pack ? 9 : original ? 3 : 4
+        versionName = !pack ? '0.8.1' : original ? '0.3.0' : '0.4.0'
         buildConfigField 'String', 'ENGINE', '"' + engine + '"'
         if (pack) {
             applicationIdSuffix ".engine.$engine"
@@ -163,5 +163,7 @@ dependencies {
     androidTestImplementation composeBom
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'
     androidTestImplementation 'androidx.test:runner:1.7.0'
+    // Compose's transitive Espresso 3.5.0 calls InputManager.getInstance(), removed on API 37.
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
     androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
 }
