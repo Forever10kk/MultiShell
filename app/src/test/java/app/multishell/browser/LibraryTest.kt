@@ -4,6 +4,35 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LibraryTest {
+    @Test fun reopeningUsesFreshStorageAndOnlyOwnBookmarksCanReturn() {
+        val saved = Profile(name = "A", env = Environment(channel = Channel.C154))
+        val other = Profile(name = "B", env = saved.env)
+        val library = Library(listOf(saved, other))
+        val session = Session(saved.id, true)
+        val active = session.open(saved)
+        val reopened = Session(saved.id, false).open(saved)
+        val second = Session(other.id, true).open(other)
+        assertEquals(5, listOf(saved, other, active, reopened, second).map { it.storageName }.distinct().size)
+        assertEquals(library, session.merge(library, second.toggleBookmark(Address.CHECK)))
+        assertEquals(library, session.merge(library, reopened.toggleBookmark(Address.CHECK)))
+        val updated = session.merge(library, active.copy(name = "Ignored").toggleBookmark(Address.CHECK))
+        assertEquals(listOf(saved.toggleBookmark(Address.CHECK), other), updated.profiles)
+    }
+
+    @Test fun newProfilesUseDifferentModelsAndDoNotChangeAnExplicitCopy() {
+        val first = Library.initial().newProfile(2).copy(name = "A")
+        val saved = Library.initial().save(first)
+        val second = saved.newProfile(3).copy(name = "B")
+        assertNotNull(first.mode.modelCode)
+        assertNotEquals(first.mode.modelCode, second.mode.modelCode)
+        assertNotEquals(first.userAgent("Chrome/154"), second.userAgent("Chrome/154"))
+        assertNull(saved.sameDeviceAs(first))
+        assertNull(saved.sameDeviceAs(second))
+        val copy = first.copy(id = second.id, name = "C")
+        assertEquals(first, saved.sameDeviceAs(copy))
+        assertNotEquals(first.storageName, copy.storageName)
+    }
+
     @Test fun rejectsAmbiguousAddresses() {
         listOf("http://example.com", "file:///etc", "content://test", "javascript:alert(1)",
             "intent://host", "data:text/html,test", "https://name:pw@example.com",

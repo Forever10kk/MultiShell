@@ -69,6 +69,11 @@ fun Profile.scriptOptions(): JSONObject = JSONObject(env.scriptSettings()).apply
 }
 
 fun Profile.checkOptions(): String = scriptOptions().apply {
+    // Only the local check receives this tag. The displayed markers are generated
+    // independently by each storage API, never computed from the profile ID.
+    val scope = "multishell-check-v1/$id/${env.channel.key}"
+    put("storageScope", java.security.MessageDigest.getInstance("SHA-256")
+        .digest(scope.toByteArray()).take(16).joinToString("") { "%02x".format(it) })
     if (mode == AgentMode.CUSTOM) put("agentExact", customAgent)
     else if (env.platform != Platform.DEVICE) put("agentPart", device)
 }.toString().replace("<", "\\u003c").replace(">", "\\u003e").replace("*", "\\u002a")

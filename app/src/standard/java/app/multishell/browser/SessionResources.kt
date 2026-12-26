@@ -18,7 +18,7 @@ internal object SessionResources {
         val env = profile.env
         check(env.validate() == null)
         val deferred = profile.javaScript && env.requiresScript &&
-            (env.channel.family == Family.FIREFOX || env.channel.singleProfile)
+            (env.channel.family == Family.FIREFOX || env.channel.legacyChromium)
         val app = Words(context.getSharedPreferences("interface", Context.MODE_PRIVATE).getBoolean("en", false))
         val check = BrowserText.page(context.assets.open("check.html").bufferedReader().use { it.readText() },
             app.localized(env).tag)

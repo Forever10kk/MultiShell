@@ -78,6 +78,19 @@ data class Profile(
 data class Library(val profiles: List<Profile>, val recent: String? = null) {
     val featured get() = profiles.find { it.id == recent } ?: profiles.firstOrNull()
 
+    // Assign only a visible, editable model. Existing choices, including explicit copies, stay intact.
+    fun newProfile(color: Int): Profile {
+        val used = profiles.mapTo(mutableSetOf()) { it.mode.modelCode }
+        val model = AgentMode.phones.firstOrNull { it.modelCode !in used } ?: AgentMode.AUTO
+        return Profile(name = "", color = color).withAgent(model)
+    }
+
+    fun sameDeviceAs(draft: Profile): Profile? = profiles.firstOrNull { other ->
+        other.id != draft.id && other.env.channel == draft.env.channel &&
+            other.mode == draft.mode && other.env.platform == draft.env.platform &&
+            (draft.mode != AgentMode.CUSTOM || draft.customAgent == other.customAgent)
+    }
+
     fun save(profile: Profile): Library {
         val index = profiles.indexOfFirst { it.id == profile.id }
         val updated = profiles.toMutableList()
@@ -110,7 +123,7 @@ data class Library(val profiles: List<Profile>, val recent: String? = null) {
     companion object {
         fun initial() = Library(listOf(
             Profile(name = "个人空间"),
-            Profile(name = "工作空间", color = 1, mode = AgentMode.DESKTOP)
+            Profile(name = "工作空间", color = 1).withAgent(AgentMode.DESKTOP)
         ))
 
         fun decode(raw: String): Library {

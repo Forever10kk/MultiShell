@@ -17,6 +17,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -33,7 +34,6 @@ class MainActivity : ComponentActivity() {
         val initial = runCatching { store.read() }.getOrNull()
         val supported = WebEngine.supported()
         val preferences = getSharedPreferences("interface", MODE_PRIVATE)
-        if (initial != null && supported) WebEngine.cleanup(initial.profiles)
 
         setContent {
             MaterialTheme(colorScheme = ShellColors) {
@@ -59,7 +59,20 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class Session(val id: String, val check: Boolean)
+// Only the durable profile owns bookmarks. Give every visit a fresh storage ID,
+// including the first visit after the system killed a previous process.
+internal data class Session(val id: String, val check: Boolean, val visit: String = UUID.randomUUID().toString()) {
+    fun open(profile: Profile): Profile {
+        require(profile.id == id)
+        return profile.copy(id = visit)
+    }
+
+    fun merge(library: Library, result: Profile): Library {
+        if (result.id != visit) return library
+        val saved = library.profiles.firstOrNull { it.id == id } ?: return library
+        return library.save(saved.copy(bookmarks = result.bookmarks))
+    }
+}
 
 @Composable
 private fun MultiShell(initial: Library, supported: Boolean, store: ProfileStore, toggleLanguage: () -> Unit, message: (String) -> Unit) {
@@ -76,21 +89,43 @@ private fun MultiShell(initial: Library, supported: Boolean, store: ProfileStore
     var engines by remember { mutableStateOf<Channel?>(null) }
     var pending by remember { mutableStateOf<Session?>(null) }
     val cleanup = rememberCoroutineScope()
-    LaunchedEffect(Unit) { launch(Dispatchers.IO) { EngineStorage.cleanUp(context) } }
+    var packOwner by rememberSaveable { mutableStateOf<String?>(null) }
+    var packVisit by rememberSaveable { mutableStateOf<String?>(null) }
+    // Snapshot abandoned directories before the first launch can create a new one.
+    LaunchedEffect(Unit) {
+        val stale = EngineStorage.abandoned(context, packVisit)
+        withContext(Dispatchers.IO) {
+            stale.forEach { runCatching { EngineStorage.clear(context, it) } }
+            EngineStorage.cleanUp(context)
+            WebEngine.removePreviousRoots(context)
+        }
+    }
     var preparing by remember { mutableStateOf(false) }
+    fun discardPack() {
+        val visit = packVisit ?: return
+        packVisit = null
+        packOwner = null
+        cleanup.launch(Dispatchers.IO) {
+            runCatching { EngineStorage.clear(context, "shell_$visit") }
+            EngineStorage.cleanUp(context)
+        }
+    }
     val launchPack = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_FIRST_USER) {
             message(t("内核已切换，请重新打开环境。", "Engine changed. Reopen the profile."))
         }
         if (result.resultCode == Activity.RESULT_OK) {
             val changed = runCatching { Profile.fromJson(JSONObject(result.data?.getStringExtra("updated") ?: "")) }.getOrNull()
-            if (changed != null) library.profiles.find { it.id == changed.id }?.let {
-                update(library.save(it.copy(bookmarks = changed.bookmarks)))
+            val owner = packOwner
+            val visit = packVisit
+            if (changed != null && owner != null && visit != null) {
+                update(Session(owner, false, visit).merge(library, changed))
             }
         }
+        discardPack()
     }
     fun openProfile(profile: Profile, inspect: Boolean) {
-        if (preparing) return
+        if (preparing || packVisit != null) return
         val channel = profile.env.channel
         if (inspect && !profile.javaScript) {
             message(t("请在「隐私图形」开启 JavaScript 后自检。", "Enable JavaScript in Privacy to run checks."))
@@ -106,37 +141,46 @@ private fun MultiShell(initial: Library, supported: Boolean, store: ProfileStore
             return
         }
         update(library.copy(recent = profile.id))
+        val next = Session(profile.id, inspect)
         if (channel == Channel.SYSTEM) {
-            session = Session(profile.id, inspect)
+            session = next
             return
         }
         preparing = true
+        packOwner = next.id
+        packVisit = next.visit
         cleanup.launch {
             try {
                 val intent = withContext(Dispatchers.IO) {
-                    val json = profile.toJson().toString()
+                    val temporary = next.open(profile)
+                    val json = temporary.toJson().toString()
                     require(json.length < 180000)
-                    EngineStorage(context, channel).intent(context, profile)
+                    EngineStorage(context, channel).intent(context, temporary)
                         .putExtra("profile", json)
                         .putExtra("english", t.localized(profile.env).english)
                         .putExtra("inspect", inspect)
                 }
                 launchPack.launch(intent)
             } catch (e: CancellationException) {
+                discardPack()
                 throw e
             } catch (e: Exception) {
-                message(if (e is EngineStorage.VersionInUse)
-                    t("该版本已绑定其他环境，请选择另一版本。", "Already bound to another profile. Select another version.")
-                else t("无法打开内核，请检查可用空间、内核状态和书签数量。", "Check available space, engine status and bookmark count."))
+                discardPack()
+                message(t("无法打开内核，请检查可用空间、内核状态和书签数量。", "Check available space, engine status and bookmark count."))
             } finally { preparing = false }
         }
     }
 
     val active = session
     if (active != null) {
-        val profile = library.profiles.first { it.id == active.id }
-        CompositionLocalProvider(LocalWords provides t.localized(profile.env)) {
-            Browser(profile, active.check, save = { update(library.save(it)) }, leave = { session = null })
+        val profile = active.open(library.profiles.first { it.id == active.id })
+        key(active.visit) {
+            DisposableEffect(active.visit) {
+                onDispose { WebEngine.discard(profile.storageName) }
+            }
+            CompositionLocalProvider(LocalWords provides t.localized(profile.env)) {
+                Browser(profile, active.check, save = { update(active.merge(library, it)) }, leave = { session = null })
+            }
         }
         return
     }

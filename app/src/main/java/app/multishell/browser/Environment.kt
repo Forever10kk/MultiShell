@@ -37,7 +37,7 @@ enum class Channel(val family: Family, val key: String, val version: String) {
         else -> 4
     }
     val revisionName get() = "0.$revision.0"
-    val singleProfile get() = this == C154 || this == C152
+    val legacyChromium get() = this == C154 || this == C152
     val fileId get() = (if (family == Family.FIREFOX) "Gecko" else "Chromium") + "-" + version
 }
 

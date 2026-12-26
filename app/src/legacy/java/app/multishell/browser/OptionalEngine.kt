@@ -24,7 +24,7 @@ object OptionalEngine {
 
     @Synchronized
     fun create(context: Context, profile: Profile, english: Boolean, events: TabEvents): EngineTab {
-        require(profile.env.channel.singleProfile)
+        require(profile.env.channel.legacyChromium)
         val prefs = binding(context)
         val id = profile.storageName
         val owner = prefs.getString(OWNER, null)

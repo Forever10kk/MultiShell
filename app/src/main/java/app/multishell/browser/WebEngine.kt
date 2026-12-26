@@ -9,10 +9,33 @@ import android.webkit.WebView
 import androidx.webkit.ProfileStore as WebProfiles
 import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import java.util.UUID
 
 object WebEngine {
+    private val suffix = "multishell_" + UUID.randomUUID()
+
+    fun beginProcess() = WebView.setDataDirectorySuffix(suffix)
+
+    // WebView can recycle internal profile directory numbers after a crash.
+    // Never mount a previous process's data root, even while it is being removed.
+    internal fun removePreviousRoots(context: Context) {
+        for ((parent, prefix) in listOf(context.dataDir to "app_webview", context.cacheDir to "WebView")) {
+            val old = Regex("${prefix}_multishell_[0-9a-f-]{36}")
+            parent.listFiles()?.filter {
+                it.name != "${prefix}_$suffix" && (it.name == prefix || old.matches(it.name))
+            }?.forEach { directory ->
+                runCatching {
+                    java.nio.file.Files.walk(directory.toPath()).use { paths ->
+                        paths.sorted(Comparator.reverseOrder()).forEach { java.nio.file.Files.deleteIfExists(it) }
+                    }
+                }
+            }
+        }
+    }
+
     fun supported(): Boolean = runCatching {
         WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
     }.getOrDefault(false)
@@ -98,23 +121,29 @@ object WebEngine {
         }
     }
 
-    // Some WebView versions keep a profile loaded after destroy(). Reap it on a cold start.
-    fun remove(storageName: String): Boolean {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return false
-        return try {
-            WebProfiles.getInstance().deleteProfile(storageName)
-            true
-        } catch (_: IllegalStateException) {
-            false
+    // Erase site data now. Keep this profile name reserved until process exit
+    // so an asynchronous deletion can never overlap another visit's directory.
+    fun discard(storageName: String) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return
+        val profile = WebProfiles.getInstance().getProfile(storageName) ?: return
+        val cookies = profile.cookieManager
+        profile.geolocationPermissions.clearAll()
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+            WebStorageCompat.deleteBrowsingData(profile.webStorage) { cookies.flush() }
+        } else {
+            cookies.removeAllCookies { cookies.flush() }
+            profile.webStorage.deleteAllData()
         }
     }
 
-    fun cleanup(profiles: List<Profile>) {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return
-        val keep = profiles.map { it.storageName }.toSet()
-        WebProfiles.getInstance().allProfileNames
-            .filter { it.matches(Regex("shell_[0-9a-f-]{36}")) && it !in keep }
-            .forEach { remove(it) }
+    fun remove(storageName: String): Boolean {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return false
+        return try {
+            val profiles = WebProfiles.getInstance()
+            storageName !in profiles.allProfileNames || profiles.deleteProfile(storageName)
+        } catch (_: IllegalStateException) {
+            false
+        }
     }
 
     // This reserved origin is served in-process. Never send the check identifiers to a server.

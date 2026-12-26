@@ -126,13 +126,13 @@ fun Dashboard(library: Library, supported: Boolean, toggleLanguage: () -> Unit,
                     horizontalArrangement = Arrangement.Center) {
                     Mark(Glyph.SHIELD, Quiet, 16)
                     Spacer(Modifier.width(6.dp))
-                    Text(t("各环境的登录状态与网站数据相互独立", "Each profile has its own site data"), color = Quiet, fontSize = 12.sp)
+                    Text(t("退出环境即清除登录状态和网站数据，保留书签", "Exit clears logins and site data. Bookmarks stay."), color = Quiet, fontSize = 12.sp)
                 }
             }
         }
         Box(Modifier.padding(vertical = 16.dp)) {
             Primary(t("新建环境", "New profile"), Glyph.PLUS) {
-                edit(Profile(name = "", color = library.profiles.size % badges.size))
+                edit(library.newProfile(library.profiles.size % badges.size))
             }
         }
     }
@@ -151,7 +151,7 @@ fun Dashboard(library: Library, supported: Boolean, toggleLanguage: () -> Unit,
                 Text("MultiShell " + BuildConfig.VERSION_NAME + "  ·  Android " + android.os.Build.VERSION.RELEASE)
                 Text("WebView " + (WebEngine.provider()?.versionName ?: t("不可用", "Unavailable")))
                 Text(if (supported) t("当前内核支持多环境隔离", "WebView profiles supported") else t("请更新 Android System WebView", "Update Android System WebView"), color = if (supported) Accent else Danger)
-                Text(t("各环境独立保存 Cookie、网站存储和书签。点盾牌自检网页特征和本地存储，长按环境展开菜单。", "Each profile keeps its own cookies, storage and bookmarks. Tap the shield to check web settings and storage. Long press a profile for options."))
+                Text(t("每次打开环境都会使用独立的临时存储。退出后清除登录状态、缓存和浏览记录，保留环境配置和书签。点盾牌可自检。", "Every visit uses separate temporary storage. Exit clears logins, cache and browsing history. Settings and bookmarks stay. Tap the shield to run checks."))
                 Text(t("页面模拟不改变手机系统、GPU 或网络 IP。仅支持 HTTPS，搜索词会发送至必应。",
                     "Simulations do not change your OS, GPU or IP. HTTPS only. Searches are sent to Bing."))
                 TextButton({ info = false; manage() }) { Text(t("内核管理", "Browser engines")) }

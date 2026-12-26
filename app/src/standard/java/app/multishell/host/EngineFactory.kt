@@ -1,6 +1,5 @@
 package app.multishell.host
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AppComponentFactory
 import android.app.Application
@@ -47,6 +46,12 @@ class EngineFactory : AppComponentFactory() {
         if (process == aInfo.packageName || Process.isIsolated()) return cl
         if (process != aInfo.packageName + ".runtime" && !process.startsWith(aInfo.packageName + ":")) return cl
         val dir = EngineSession.active(EngineSession.root(File(aInfo.dataDir))) ?: return cl
+        if (process == aInfo.packageName + ".runtime") {
+            // Android may try to restore an old activity after killing its process.
+            // Child services can join this visit, but a second browser process cannot.
+            val visit = File(dir.parentFile, "data/${EngineSession.profile}")
+            if (!runCatching { File(visit, "opened").createNewFile() }.getOrDefault(false)) return cl
+        }
         val apk = File(dir, "engine.apk")
         check(!apk.canWrite() && apk.isFile)
         EngineSession.module = dir
@@ -90,6 +95,10 @@ class ShellApplication : Application(), Application.ActivityLifecycleCallbacks {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
+        if (getProcessName() == packageName) {
+            // Select the root before a ContentProvider or a WebViewFeature query can initialize WebView.
+            app.multishell.browser.WebEngine.beginProcess()
+        }
         val dir = EngineSession.module ?: return
         module = dir
         data = File(dir.parentFile, "data/${requireNotNull(EngineSession.profile)}/${dir.name}").apply { mkdirs() }
@@ -185,16 +194,8 @@ class ShellApplication : Application(), Application.ActivityLifecycleCallbacks {
             File(it, "app_$name").apply { mkdirs() }
         } ?: super.getDir(name, mode)
 
-    @SuppressLint("UseKtx") // Must check the result of commit before handing control to an older SDK.
     override fun onActivityPreCreated(activity: Activity, state: Bundle?) {
         overlay?.let { activity.resources.addLoaders(it) }
-        if (module?.name in listOf("c15282", "c15498") && activity.javaClass.name == EngineSession.ACTIVITY) {
-            // Legacy packs have a single fixed preference name. The host has already
-            // checked this version's owner and selected its dedicated data directory.
-            val owner = File(module!!.parentFile, "owners/${module!!.name}").readText()
-            check(owner == EngineSession.profile)
-            check(activity.getSharedPreferences("legacy-store", MODE_PRIVATE).edit().putString("owner", owner).commit())
-        }
     }
     override fun onActivityCreated(activity: Activity, state: Bundle?) {}
     override fun onActivityStarted(activity: Activity) {}

@@ -89,30 +89,22 @@ internal class EngineStorage(context: Context, val channel: Channel) {
         check(ready())
         val storage = profile.storageName
         require(EngineSession.validProfile(storage) && profile.env.channel == channel)
-        if (channel.singleProfile) {
-            val owner = File(root, "owners/${channel.key}")
-            if (owner.exists() && owner.readText() != storage) throw VersionInUse()
-            if (!owner.exists()) {
-                owner.parentFile!!.mkdirs()
-                owner.writeText(storage)
-            }
-        }
         SessionResources.prepare(context, profile, apk, File(root, "data/$storage/${channel.key}/profile.zip"))
-        val marker = AtomicFile(File(root, "active"))
-        val out = marker.startWrite()
-        try {
-            out.write((channel.key + "\n" + storage).toByteArray())
-            marker.finishWrite(out)
-        } catch (e: Exception) {
-            marker.failWrite(out)
-            throw e
+        synchronized(EngineStorage::class.java) {
+            val marker = AtomicFile(File(root, "active"))
+            val out = marker.startWrite()
+            try {
+                out.write((channel.key + "\n" + storage).toByteArray())
+                marker.finishWrite(out)
+            } catch (e: Exception) {
+                marker.failWrite(out)
+                throw e
+            }
         }
         return Intent().setClassName(context.packageName, EngineSession.ACTIVITY)
             .putExtra("engineKey", channel.key)
             .putExtra("storage", storage)
     }
-
-    class VersionInUse : IllegalStateException()
 
     companion object {
         @Volatile private var catalog: Map<String, String>? = null
@@ -123,16 +115,29 @@ internal class EngineStorage(context: Context, val channel: Channel) {
             }.also { catalog = it }
         }
 
+        fun abandoned(context: Context, keepVisit: String?): List<String> =
+            File(context.noBackupFilesDir, "engines/data").list().orEmpty().filter {
+                EngineSession.validProfile(it) && it != "shell_$keepVisit"
+            }
+
         // Site data is separate from engine packages. Clearing a profile never
         // delegates to a legacy APK's whole-application reset.
         fun clear(context: Context, storage: String) {
             require(EngineSession.validProfile(storage))
             val root = File(context.noBackupFilesDir, "engines")
+            synchronized(EngineStorage::class.java) {
+                val marker = File(root, "active")
+                if (marker.isFile && marker.readLines().getOrNull(1) == storage) AtomicFile(marker).delete()
+            }
             val directory = File(root, "data/$storage")
             if (directory.exists()) {
                 val trash = File(root, ".remove-${UUID.randomUUID()}")
                 check(directory.renameTo(trash))
             }
+            for (channel in Channel.entries.filter { it.legacyChromium }) {
+                context.deleteSharedPreferences("legacy-store_${channel.key}_$storage")
+            }
+            // Remove stale 0.5–0.8 bindings only for the environment being cleared.
             File(root, "owners").listFiles()?.filter { it.isFile && it.readText() == storage }?.forEach {
                 check(it.delete())
             }

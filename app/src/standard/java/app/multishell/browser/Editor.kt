@@ -105,14 +105,8 @@ fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile
                             Text(if (installed) t("内核管理", "Manage engines") else t("下载内核", "Download"))
                         }
                     }
-                    if (env.channel.singleProfile) {
-                        val other = library.profiles.firstOrNull { it.id != draft.id && it.env.channel == env.channel }
-                        if (other == null) {
-                            Note(t("此版本只能绑定一个环境，部分页面设置会在加载后生效。", "One profile only. Some options apply after page load."), true)
-                        } else {
-                            Note(t("「${other.name}」也选择了此版本。只有首次使用它的环境能打开，请为其他环境选择不同版本。",
-                                "Also selected by ${other.name}. Only the first profile to use it can open it. Choose a different version for other profiles."), true)
-                        }
+                    if (env.channel.legacyChromium) {
+                        Note(t("此版本的部分网页设置会在加载后生效。", "Some settings apply after the page loads."), true)
                     }
                     HorizontalDivider()
                     Choice(t("操作系统", "Operating system"), env.platform, Platform.entries, {
@@ -121,6 +115,10 @@ fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile
                         draft = draft.copy(env = env.copy(platform = it), mode = AgentMode.AUTO)
                     }
                     AgentPicker(draft) { draft = draft.withAgent(it) }
+                    library.sameDeviceAs(draft)?.let { other ->
+                        Note(t("与「${other.name}」选择了相同的内核、系统和 UA。网站数据独立，但网页可能读到相同特征。",
+                            "Same engine, OS and UA as ${other.name}. Site data is separate, but device readings may match."), true)
+                    }
                     val count = AgentMode.phones.size
                     Note(t("支持 $count 款手机。选择机型会更新系统标识，浏览器版本跟随内核。",
                         "$count phones. Choosing a model sets the OS. Browser versions follow the engine."))
@@ -191,7 +189,7 @@ fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile
                         draft = draft.copy(javaScript = it)
                     }
                     HorizontalDivider()
-                    if (env.channel.singleProfile) {
+                    if (env.channel.legacyChromium) {
                         Note(t("此版本的第三方 Cookie 由内核管理。", "This version manages third-party cookies internally."))
                     } else Toggle(t("第三方 Cookie", "Third-party cookies"), t("部分跨站登录需要开启", "For some cross-site logins"), draft.thirdParty) {
                         draft = draft.copy(thirdParty = it)

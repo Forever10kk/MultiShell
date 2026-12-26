@@ -1,10 +1,10 @@
 # MultiShell
 
-在 Android 15 及以上设备上为工作、个人和测试账号建立独立浏览环境。环境分别保留登录状态和书签，可以指定实际的内核版本、系统标识和网页显示设置。
+在 Android 15 及以上设备上为工作、个人和测试账号建立独立浏览环境。每个环境保存设备配置和手动书签。**0.9.0 退出环境时清除登录状态、缓存和网站数据**，下次进入会重新开始。
 
-**0.8.1 轻量版**提供 7 个设备模板和 24 项本机自检，支持在应用内下载并直接使用 16 个内核版本。主 APK 不含 Chromium 或 Gecko。内核只保存在 MultiShell 私有目录中，不会打开系统安装器，也无需授予「安装未知应用」权限。
+**轻量版**提供 7 个设备模板和 24 项本机自检，支持在应用内下载并直接使用 16 个内核版本。主 APK 不含 Chromium 或 Gecko。内核只保存在 MultiShell 私有目录中，不会打开系统安装器，也无需授予「安装未知应用」权限。
 
-[下载 MultiShell 0.8.1 轻量 APK](https://github.com/Forever10kk/MultiShell/releases/download/v0.8.1/MultiShell-0.8.1.apk) · [更新说明与 SHA-256](https://github.com/Forever10kk/MultiShell/releases/tag/v0.8.1) · [历史版本](https://github.com/Forever10kk/MultiShell/releases)
+[下载 MultiShell 0.9.0 轻量 APK](https://github.com/Forever10kk/MultiShell/releases/download/v0.9.0/MultiShell-0.9.0.apk) · [更新说明与 SHA-256](https://github.com/Forever10kk/MultiShell/releases/tag/v0.9.0) · [历史版本](https://github.com/Forever10kk/MultiShell/releases)
 
 <p align="center">
   <img src="docs/home.png" width="30%" alt="环境首页">
@@ -18,13 +18,11 @@
 2. 从首页打开「内核管理」，或在「新建环境 / 编辑环境 → 基本设置」选择内核类型，再点「下载内核」。Firefox 可按大版本号搜索。
 3. 选择版本，点「下载」，等待校验和解压完成。显示「已就绪」后即可使用。如果从环境设置进入，点「使用此版本」，再保存环境。从首页进入时点「完成」，然后在所需环境中选择该版本。
 4. 离线时可点「从本地导入 ZIP」，选择页面显示的同名文件，无需解压。大多数手机使用 `arm64-v8a`，请以管理页显示的架构为准。Chromium 158 和 Gecko 161、162 在 [0.3.0 资源区](https://github.com/Forever10kk/MultiShell/releases/tag/engines-0.3.0)，其余版本在 [0.4.0 资源区](https://github.com/Forever10kk/MultiShell/releases/tag/engines-0.4.0)。
-5. 「移除内核」只删除对应版本的程序文件，保留环境配置和网站数据。重新下载同一版本后可以继续使用。下载、导入和移除时请留在管理页。
+5. 「移除内核」只删除对应版本的程序文件，保留环境配置和书签。下载、导入和移除时请留在管理页。
 
-**0.8.1** 修复了 Android 17 上 Chromium 152 和 154 首次打开网页或进入自检时闪退的问题。[查看复现步骤和回归结果](docs/android17-renderer.md)。
+**从 0.5.0 至 0.8.1 升级到 0.9.0** 直接覆盖安装轻量 APK 即可。环境设置、手动书签和下载的内核可以继续使用。**新版不会沿用旧登录，首次启动会清理旧版浏览数据。** 保留了 [Android 17 首次导航闪退的修复](docs/android17-renderer.md)。
 
-**从 0.5.0 至 0.8.0 升级**可以直接使用之前在 MultiShell 内下载的内核，保留环境、书签及网站数据。旧环境保留原有界面语言和手填的 WebGL 标识。
-
-**从 0.4.0 或更早版本升级**会保留主应用中的环境、书签和系统 WebView 数据。原先单独安装的内核无法直接复用，需重新下载或导入原 ZIP。旧组件中的登录状态不会自动迁移，首次使用新版内核时需要重新登录。升级不会卸载旧组件或清除其数据。确认无需旧数据后，可在 Android 系统设置里手动卸载旧组件。
+**从 0.4.0 或更早版本升级**会保留主应用中的环境和书签。原先单独安装的内核无法直接复用，需重新下载或导入原 ZIP。升级不会卸载单独安装的组件或清除其数据。
 
 ## 选择 User-Agent
 
@@ -32,7 +30,7 @@
 
 机型库包含 13 个品牌的 212 款 Android 手机。名称和型号参考 [Google Play 支持的设备清单](https://storage.googleapis.com/play_public/supported_devices.html)，每款选用一个型号和示例 Android 版本。不同销售地区的型号可能不同。UA 中的浏览器版本会随内核变化。
 
-选择手机会将系统设为 Android，保留原有分辨率、硬件参数和网站数据。「设备特征」里的整套模板会另外改变硬件参数。手动切换操作系统后 UA 回到自动匹配。点「保存并自检」即可查看当前网页实际读到的 UA。
+新建环境会预选未被已有环境使用的手机型号，机型用尽后回到自动匹配。可手动选择其他机型或系统。复制配置和编辑旧环境会保留原选择。选用相同内核、系统和 UA 时，编辑器会提示设备特征可能重复。选择手机只改变系统和 UA，选择设备模板则同时调整分辨率与硬件参数。
 
 <p align="center">
   <img src="docs/ua-catalog.png" width="30%" alt="按品牌选择 User-Agent">
@@ -50,7 +48,7 @@
 
 Chromium 是 Google Chrome 所用的开源浏览器项目。这里下载的是基于 Chromium 的内核包，未包含 Google Chrome 应用或其专有功能。版本列表仅包含已为 MultiShell 构建的版本，不接受任意第三方 APK。
 
-Chromium 152 和 154 的旧版 SDK 仅有单一存储空间。**这两个版本各自只允许一个环境使用**，其他环境不能读取其数据。切换或移除内核不会解除绑定。需要重新分配时，请清除原环境的网站数据或删除原环境。清除原环境会同时清除其在其他版本中的网站数据。旧版的第三方 Cookie 由内核管理，部分网页设置在加载结束后生效。需要同版本多环境时请选择 Chromium 156 以上或 Gecko。
+Chromium 152 和 154 也支持多个环境轮流使用同一版本。每次浏览使用独立目录，旧版适配器的绑定信息只在本次会话有效。这两个版本的第三方 Cookie 由内核管理，部分网页设置在加载结束后生效。
 
 ## 配置特征和验证结果
 
@@ -70,11 +68,13 @@ Chromium 152 和 154 的旧版 SDK 仅有单一存储空间。**这两个版本�
 
 ## 独立数据与自检
 
-在两个环境中打开「环境自检」，比较 Cookie 和本地存储标记。两组标记应随环境而变。重新进入同一环境、同一内核版本时，原有标记应保持不变。WebView 使用应用拦截的保留域名，独立内核使用仅监听本机回环地址的自检服务。自检需要 JavaScript，无需联网。
+[查看 0.9.0 的同内核交叉测试、强制结束复测和网页实测值](docs/isolation-0.9.0.md)。
 
-- 各版本拥有自己的存储空间，切换到首次使用的版本需要重新登录。书签属于环境，切换内核后仍可使用。WebView 继续使用原环境标识。
-- 环境管理支持编辑、复制配置、清除数据、删除。复制不带登录状态和书签。清除网站数据会更换存储标识，并清理该环境在所有内核版本下的数据，其他环境不受影响。卸载主应用会删除其中的内核文件和环境数据。
-- 主页留空显示起始页。地址栏可打开 HTTPS 网址或用必应搜索。点星标收藏，点左上角方格返回。一次只浏览一个环境，登录有效期由网站决定。书签保存完整网址，请留意敏感参数。没有云同步。
+在同一环境中打开「环境自检」并点「重新检测」，Cookie、Local Storage 和 IndexedDB 的三个随机标记应保持不变。退出到列表后再进入同一环境，或改用另一个环境，三个标记都应更新。若读取到其他会话的标记，自检会显示不一致。检测在本机完成，无需联网。
+
+- 返回环境列表或切换环境会结束本次浏览。返回浏览器起始页、切到后台和锁屏会保留当前会话。应用或内核运行进程被终止后，旧会话不会恢复，残留目录会在下次启动时清理。
+- 书签属于原环境，切换内核后仍可使用。复制配置不复制书签或网站数据。书签和手动填写的主页会保留完整网址，请留意敏感参数。
+- 主页留空显示起始页。地址栏可打开 HTTPS 网址或用必应搜索。点星标收藏，点左上角方格返回。一次只浏览一个环境。同一网站账号可能同步服务器上的历史记录。应用只能清理本机数据，无法删除网站保存的记录。
 
 <p align="center">
   <img src="docs/templates.png" width="30%" alt="设备模板列表">
@@ -119,11 +119,11 @@ Chromium 152 和 154 的旧版 SDK 仅有单一存储空间。**这两个版本�
 ./gradlew -Pengine=c158108 -Pabi=arm64-v8a assembleRelease
 ```
 
-`engine` 可选 `base`、`c158108`、`c15818`、`c15696`、`c15498`、`c15282` 和 `g152` 至 `g162`。`abi` 可选 `arm64-v8a` 和 `x86_64`。不同构建共用输出路径 `app/build/outputs/apk/release/app-release-unsigned.apk`，下一次构建前请另存。使用同一密钥签名主应用和各版本的内核包，密钥不随源码分发。主程序使用 0.8.1，内核资源复用 0.3.0 和 0.4.0 的签名组件。自行发行需调整 [下载地址和文件名](app/src/standard/java/app/multishell/browser/Engines.kt)。内核包以 `MultiShell-0.3.0-Gecko-162.0-arm64-v8a.apk` 等名称另存，使用 [组件打包脚本](tools/pack-engine.ps1) 生成资源 ZIP。签名后、构建主程序前，按打包脚本输出更新[内核摘要表](app/src/standard/assets/engine-sha256.txt)。表中为 ZIP 内 engine.apk 的 SHA-256、两个空格和 ZIP 文件名。打包或重签内核后都要重新核对。主程序只分发轻量 APK。调试包使用不同包名，无法加载正式发布的内核包。
+`engine` 可选 `base`、`c158108`、`c15818`、`c15696`、`c15498`、`c15282` 和 `g152` 至 `g162`。`abi` 可选 `arm64-v8a` 和 `x86_64`。不同构建共用输出路径 `app/build/outputs/apk/release/app-release-unsigned.apk`，下一次构建前请另存。使用同一密钥签名主应用和各版本的内核包，密钥不随源码分发。主程序使用 0.9.0，内核资源复用 0.3.0 和 0.4.0 的签名组件。自行发行需调整 [下载地址和文件名](app/src/standard/java/app/multishell/browser/Engines.kt)。内核包以 `MultiShell-0.3.0-Gecko-162.0-arm64-v8a.apk` 等名称另存，使用 [组件打包脚本](tools/pack-engine.ps1) 生成资源 ZIP。签名后、构建主程序前，按打包脚本输出更新[内核摘要表](app/src/standard/assets/engine-sha256.txt)。表中为 ZIP 内 engine.apk 的 SHA-256、两个空格和 ZIP 文件名。打包或重签内核后都要重新核对。主程序只分发轻量 APK。调试包使用不同包名，无法加载正式发布的内核包。
 
-- [系统 WebView](app/src/main/java/app/multishell/browser/WebEngine.kt) 在加载前绑定独立 Profile。[内核管理](app/src/standard/java/app/multishell/browser/Engines.kt) 校验包名、版本、签名和架构。[内核存储](app/src/standard/java/app/multishell/browser/EngineStorage.kt) 比对主 APK 中的 SHA-256，写入只读文件，解压完成后一次性启用该版本。
-- [运行进程](app/src/standard/java/app/multishell/host/EngineFactory.kt) 按环境标识与内核版本分开存储数据。每次打开环境只加载一个版本，退出浏览时结束该进程。[Chromium 渲染服务](app/src/standard/java/app/multishell/host/RendererService.kt) 使用 Android 隔离进程和只读文件描述符。主 APK 仅包含所需的加载代码。
-- [会话资源](app/src/standard/java/app/multishell/browser/SessionResources.kt) 让已下载的旧组件加载新版自检页和配置脚本。Gecko 在启用模拟时会同时使用当前版本的资源包。会话资源仅保存在对应环境的私有目录，移除内核时一起清理。已签名的引擎文件保持原样。
+- [系统 WebView](app/src/main/java/app/multishell/browser/WebEngine.kt) 在进程启动时选择新的 WebView 数据目录，每次浏览再绑定独立 Profile。[内核管理](app/src/standard/java/app/multishell/browser/Engines.kt) 校验包名、版本、签名和架构。[内核存储](app/src/standard/java/app/multishell/browser/EngineStorage.kt) 比对主 APK 中的 SHA-256，写入只读文件，解压完成后一次性启用该版本。
+- [运行进程](app/src/standard/java/app/multishell/host/EngineFactory.kt) 按临时会话标识与内核版本分开存储数据。每次打开环境只加载一个版本，退出浏览时结束该进程。[Chromium 渲染服务](app/src/standard/java/app/multishell/host/RendererService.kt) 使用 Android 隔离进程和只读文件描述符。主 APK 仅包含所需的加载代码。
+- [会话资源](app/src/standard/java/app/multishell/browser/SessionResources.kt) 让已下载的旧组件加载新版自检页和配置脚本。Gecko 在启用模拟时会同时使用当前版本的资源包。会话资源仅保存在对应环境的私有目录，退出时一起清理。已签名的引擎文件保持原样。
 - [Chromium 版本适配](app/src/chromium/java/app/multishell/browser/OptionalEngine.kt) 使用 [Cefrium](https://cefrium.com/releases/) 的 libre 组件。[旧版适配](app/src/legacy/java/app/multishell/browser/OptionalEngine.kt) 单独绑定环境。上游 [0.8.9](https://codeberg.org/cefrium/cef-android/src/tag/v0.8.9)、[0.9.4](https://codeberg.org/cefrium/cef-android/src/tag/v0.9.4)、[0.21.0](https://codeberg.org/cefrium/cef-android/src/tag/v0.21.0)、[0.24.0](https://codeberg.org/cefrium/cef-android/src/tag/v0.24.0)、[0.23.0](https://codeberg.org/cefrium/cef-android/src/tag/v0.23.0) 源码、[LGPL 与 GPL](app/src/chromium/licenses)、[第三方许可](app/src/chromium/notices) 可供查阅。可通过替换 Gradle 依赖并重新构建、签名整套应用使用修改后的库。
 - [Firefox 版本适配](app/src/extended/java/app/multishell/browser/OptionalEngine.kt) 使用 Mozilla GeckoView，遵循 [MPL 2.0](https://www.mozilla.org/MPL/2.0/) 和上游第三方许可。各版本的完整构建号见 [构建配置](app/build.gradle)。
 

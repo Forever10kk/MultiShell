@@ -105,10 +105,54 @@ class CheckPageTest {
             val restored = readMarkers(DevicePreset.IPAD.applyTo(p), extra = true)
             assertEquals("iPad", restored.last())
             assertEquals("可用", restored[5])
-            assertEquals("可用", restored[8])
+            assertTrue(restored[8].matches(Regex("[0-9A-F]{8}-[0-9A-F]{4}")))
             assertEquals(first[1], restored[7])
         } finally {
             device.runOnMainSync { WebEngine.remove(p.storageName) }
+        }
+    }
+
+    @Test
+    fun exitDiscardsAllThreeStoresAndPreservesTheDeviceChoice() {
+        val profile = DevicePreset.PIXEL.applyTo(Profile(name = "Pixel"))
+        val first = Session(profile.id, true).open(profile)
+        val next = Session(profile.id, true).open(profile)
+        try {
+            fun markers(p: Profile): List<String> {
+                val row = readMarkers(p, extra = true)
+                assertEquals("0", row[9])
+                return listOf(readMarkers(p)[0], row[7], row[8])
+            }
+            val original = markers(first)
+            assertEquals(original, markers(first))
+            device.runOnMainSync { WebEngine.discard(first.storageName) }
+            val reopened = markers(next)
+            for (i in original.indices) {
+                assertTrue(reopened[i].matches(Regex("[0-9A-F]{8}-[0-9A-F]{4}")))
+                assertNotEquals(original[i], reopened[i])
+            }
+            assertEquals(first.env, next.env)
+            assertEquals(first.mode, next.mode)
+        } finally {
+            device.runOnMainSync { WebEngine.discard(next.storageName) }
+        }
+    }
+
+    @Test
+    fun storageProbeDetectsReusedStorageWithoutOverwritingIt() {
+        val a = Profile(name = "A")
+        val b = Profile(name = "B")
+        try {
+            val original = readMarkers(a, extra = true)
+            assertEquals("0", original[9])
+            // Simulate a routing error by opening A's real WebView store for B's check.
+            val mismatch = readMarkers(a, extra = true, target = b)
+            assertEquals("3", mismatch[9])
+            assertEquals("读到了其他环境的标记", mismatch[7])
+            assertEquals(mismatch[7], mismatch[8])
+            assertEquals(original, readMarkers(a, extra = true))
+        } finally {
+            device.runOnMainSync { WebEngine.remove(a.storageName) }
         }
     }
 

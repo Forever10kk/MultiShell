@@ -85,8 +85,8 @@ document.querySelector('h1').textContent = document.title;
 $('engine').textContent = engine || t('当前网页','Current page');
 $('refresh').textContent = '↻  ' + t('重新检测','Recheck');
 document.querySelector('footer').textContent = t(
-  '本页只在本机运行，可重新检测。实测项没有指定目标，不计入一致数。不同环境的两项存储标记应分别不同，重新打开同一环境和版本时应保持不变。测试 Cookie 有效期为 365 天。页面结果无法验证网络出口或所有后台脚本。',
-  'Runs locally. Measured rows have no target and do not count as matches. Both markers should differ across profiles and persist in the same profile and version. Test cookies last 365 days. This page cannot verify network routing or all background scripts.');
+  '三项存储标记应在本次浏览中保持不变。退出环境后再进入，标记应全部更新。读到其他会话的标记时会显示不一致。本页只在本机运行，无法验证网站账号的云端记录。',
+  'The three storage markers should remain stable during a visit and change after exit. A marker from another visit is a mismatch. This local check cannot inspect account history stored by a website.');
 const fields = new Map();
 const sections = [];
 function group(title, labels) {
@@ -241,32 +241,50 @@ function read() {
     return ['videoinput','audioinput','audiooutput'].map(type=>devices.filter(it=>it.kind===type).length).join(' / ') +
       t('（摄像头 / 麦克风 / 输出）',' (video / mic / output)');
   },d.hideMedia ? '0 / 0 / 0' : null, value=>value?.startsWith('0 / 0 / 0 '));
+  const scope = expected.storageScope || 'local';
+  const own = t('本环境独立存储','Separate profile storage');
+  const foreign = t('读到了其他环境的标记','Marker from another profile');
+  // Do not replace a foreign marker. Keep the evidence visible on recheck.
   try {
-    const readCookie = () => document.cookie.split('; ').find(s => s.startsWith('ms_check='))?.slice(9);
-    if (!readCookie()) document.cookie = 'ms_check=' + marker() + '; Max-Age=31536000; Path=/; SameSite=Strict' +
-      (location.protocol === 'https:' ? '; Secure' : '');
-    const value = readCookie();
-    put('cookie',value || null,ok,!!value);
-  } catch { put('cookie',null,ok); }
-  const localTarget = d.blockLocal ? blocked : ok;
+    const get = name => document.cookie.split(/;\s*/).find(s=>s.startsWith(name+'='))?.slice(name.length+1);
+    const save = (name,value) => { document.cookie = name+'='+value+'; Max-Age=31536000; Path=/; SameSite=Strict' +
+      (location.protocol === 'https:' ? '; Secure' : ''); };
+    if (!get('ms_owner')) save('ms_owner',scope);
+    const owner = get('ms_owner');
+    if (owner===scope && !get('ms_check')) save('ms_check',marker());
+    const value = owner && owner!==scope ? foreign : get('ms_check');
+    put('cookie',value || null,own,owner===scope && !!value);
+  } catch { put('cookie',null,own); }
+  const localTarget = d.blockLocal ? blocked : own;
   try {
-    if (!d.blockLocal && !localStorage.check) localStorage.check = marker();
-    put('storage',localStorage.check || (d.blockLocal ? ok : null),localTarget,!d.blockLocal && !!localStorage.check);
+    if (d.blockLocal) put('storage',window.localStorage ? ok : null,blocked);
+    else {
+      if (!localStorage.checkOwner) localStorage.checkOwner = scope;
+      const same = localStorage.checkOwner===scope;
+      if (same && !localStorage.check) localStorage.check = marker();
+      put('storage',same ? localStorage.check || null : foreign,own,same && !!localStorage.check);
+    }
   } catch (e) { put('storage',e.name==='SecurityError' ? blocked : null,localTarget); }
   asyncRead('database',()=>new Promise(resolve=>{
     if (!window.indexedDB) return resolve(disabled);
-    const key = 'ms-probe-'+marker(), request = indexedDB.open(key,1);
+    if (d.blockDatabase) return resolve(ok);
+    const request = indexedDB.open('ms-check-storage',1);
     request.onupgradeneeded = ()=>request.result.createObjectStore('test');
     request.onerror = ()=>resolve(null);
     request.onsuccess = ()=>{
       const db = request.result, tx = db.transaction('test','readwrite'), store=tx.objectStore('test');
-      store.put(1,'v');
-      const readback=store.get('v');
-      const close=()=>{db.close();indexedDB.deleteDatabase(key);};
-      tx.onabort=()=>{close();resolve(null);};
-      tx.oncomplete=()=>{close();resolve(readback.result===1?ok:null);};
+      const readback=store.get('marker');
+      let value=null;
+      readback.onsuccess=()=>{
+        const entry=readback.result || {scope,value:marker()};
+        if (!readback.result) store.add(entry,'marker');
+        value=entry.scope===scope ? entry.value : foreign;
+      };
+      tx.onabort=()=>{db.close();resolve(null);};
+      tx.oncomplete=()=>{db.close();resolve(value);};
     };
-  }),d.blockDatabase ? disabled : ok);
+  }),d.blockDatabase ? disabled : own, value=>d.blockDatabase ? value===disabled :
+    /^[0-9A-F]{8}-[0-9A-F]{4}$/.test(value));
   update();
 }
 function check() {

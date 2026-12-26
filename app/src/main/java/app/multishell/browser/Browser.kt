@@ -313,6 +313,9 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
                         if (view === web) {
                             view = null
                             web.stopLoading()
+                            web.clearHistory()
+                            web.clearFormData()
+                            web.clearCache(true)
                             WebEngine.flush(web)
                         }
                         web.destroy()

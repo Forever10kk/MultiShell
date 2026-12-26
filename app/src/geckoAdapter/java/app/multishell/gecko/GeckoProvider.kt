@@ -23,8 +23,17 @@ class GeckoProvider : EngineProvider {
         getRuntimeFor(context).storageController.clearDataForSessionContext(id)
     }
 
-    override fun create(context: Context, profile: Profile, english: Boolean, events: TabEvents): EngineTab =
-        GeckoTab(context, getRuntimeFor(context), profile, english, events)
+    override fun create(context: Context, profile: Profile, english: Boolean, events: TabEvents): EngineTab {
+        val engine = getRuntimeFor(context)
+        (context as? EngineActivity)?.shutdown = {
+            val stopped = kotlinx.coroutines.CompletableDeferred<Unit>()
+            engine.setDelegate { stopped.complete(Unit) }
+            engine.shutdown()
+            kotlinx.coroutines.withTimeoutOrNull(2500) { stopped.await() }
+            Unit
+        }
+        return GeckoTab(context, engine, profile, english, events)
+    }
 }
 
 private class GeckoTab(

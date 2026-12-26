@@ -57,6 +57,32 @@ class EngineStorageTest {
     }
 
     @Test
+    fun abandonedVisitsAreRemovedWithoutTouchingCurrentVisitOrEngine() = fixture { ctx, root ->
+        val old = "shell_${UUID.randomUUID()}"
+        val active = UUID.randomUUID().toString()
+        val current = "shell_$active"
+        val archive = File(root, "c15498/engine.apk")
+        archive.parentFile!!.mkdirs()
+        archive.writeText("signed fixture")
+        val pointer = File(root, "active").apply { writeText("c15498\n$current") }
+        fun mark(storage: String) = File(root, "data/$storage/c15498/files").apply { mkdirs() }
+            .resolve("Cookies").apply { writeText("session") }
+        val ended = mark(old)
+        val running = mark(current)
+        val skipped = mark("unknown")
+        assertEquals(listOf(old), EngineStorage.abandoned(ctx, active))
+        EngineStorage.clear(ctx, old)
+        EngineStorage.cleanUp(ctx)
+        assertFalse(ended.exists())
+        assertTrue(running.isFile && pointer.isFile)
+        assertEquals(listOf(current), EngineStorage.abandoned(ctx, null))
+        EngineStorage.clear(ctx, current)
+        EngineStorage.cleanUp(ctx)
+        assertFalse(running.exists() || pointer.exists())
+        assertTrue(skipped.isFile && archive.isFile)
+    }
+
+    @Test
     fun removingVersionPreservesProfilesAndResetOnlyClearsItsOwner() = fixture { ctx, root ->
         val a = "shell_${UUID.randomUUID()}"
         val b = "shell_${UUID.randomUUID()}"
