@@ -114,23 +114,16 @@ fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile
                                 "Also selected by ${other.name}. Only the first profile to use it can open it. Choose a different version for other profiles."), true)
                         }
                     }
-                    if (env.channel.previous) Note(t("历史版本仅供测试，请勿使用敏感账号。", "Older version for tests only."), true)
                     HorizontalDivider()
                     Choice(t("操作系统", "Operating system"), env.platform, Platform.entries, {
                         if (it == Platform.DEVICE) t("设备默认", "Device default") else it.title
                     }) {
                         draft = draft.copy(env = env.copy(platform = it), mode = AgentMode.AUTO)
                     }
-                    Choice("User-Agent", draft.mode, AgentMode.choices(draft.customAgent), { mode ->
-                        when (mode) {
-                            AgentMode.CUSTOM -> t("已保存的 UA", "Saved UA")
-                            AgentMode.AUTO -> t("自动匹配", "Automatic")
-                            AgentMode.MOBILE -> t("手机模式", "Mobile")
-                            AgentMode.DESKTOP -> t("桌面模式", "Desktop")
-                            else -> mode.label
-                        }
-                    }) { draft = draft.withAgent(it) }
-                    Note(t("UA 默认跟随实际内核与系统。选择设备预设会同步更新系统。", "The UA follows the engine and OS. Device presets also select the OS."))
+                    AgentPicker(draft) { draft = draft.withAgent(it) }
+                    val count = AgentMode.phones.size
+                    Note(t("支持 $count 款手机。选择机型会更新系统标识，浏览器版本跟随内核。",
+                        "$count phones. Choosing a model sets the OS. Browser versions follow the engine."))
                     Note(t("系统预设调整网页看到的标识和布局，不会安装其他操作系统。",
                         "Presets adjust web identifiers and layout. The device still runs Android."))
                 }

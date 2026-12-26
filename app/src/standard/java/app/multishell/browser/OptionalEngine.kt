@@ -7,8 +7,8 @@ import java.lang.reflect.Proxy
 import org.json.JSONObject
 
 /**
- * Earlier engine packages shipped with a two-language activity. For other
- * locales the host renders its own Compose UI around the same engine view.
+ * The host owns the browser controls and keyboard handling. Downloaded
+ * modules supply the selected engine and native view.
  */
 object OptionalEngine {
     val available = false
@@ -50,7 +50,7 @@ private class ChromiumBridge(
         fun type(name: String) = loader.loadClass("app.multishell.browser.$name")
         val companion = type("Profile").getField("Companion").get(null)!!
         val nativeProfile = companion.javaClass.getMethod("fromJson", JSONObject::class.java)
-            .invoke(companion, JSONObject(SessionResources.forAdapter(profile)))
+            .invoke(companion, JSONObject(SessionResources.forChromium(profile)))
         val constructor = type("TabEvents").constructors.single { it.parameterCount == 5 }
         val unit = loader.loadClass("kotlin.Unit").getField("INSTANCE").get(null)
         val args = constructor.parameterTypes.mapIndexed { index, cls ->

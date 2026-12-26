@@ -31,7 +31,6 @@ enum class Channel(val family: Family, val key: String, val version: String) {
     val title get() = (family.title + " " + version).trim()
     val packageName get() = "app.multishell.browser.engine.$key"
     val nativeLibrary get() = if (family == Family.FIREFOX) "libxul.so" else "libcef.so"
-    val previous get() = this != SYSTEM && this != C158 && this != GECKO
     // Component revisions are independent of the launcher version.
     val revision get() = when (this) {
         C158, C158_PREVIOUS, GECKO, GECKO161 -> 3

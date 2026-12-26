@@ -164,7 +164,6 @@ fun Engines(initial: Channel = Channel.C158, onUse: ((Channel) -> Unit)? = null,
                     VersionPicker(selected, installed) { selected = it }
                 } else Note(selected.title)
                 if (selected.singleProfile) Note(t("此历史版本只支持一个环境。切换到另一环境前需清除原环境数据。页面配置在加载完成后应用。", "One profile per legacy version. Clear its site data before reuse. Page options apply after loading."), true)
-                if (selected.previous) Note(t("历史版本仅供兼容性测试，请勿用于敏感账号。", "Older build for testing. Avoid sensitive accounts."), true)
                 Note(if (selected.family == Family.CHROMIUM)
                     t("开源 Chromium · Cefrium 独立内核，非 Google Chrome 应用。", "Open-source Chromium via Cefrium, independent of Google Chrome.")
                     else t("Mozilla GeckoView · Firefox 使用的网页内核。", "Mozilla GeckoView · the web engine in Firefox."))

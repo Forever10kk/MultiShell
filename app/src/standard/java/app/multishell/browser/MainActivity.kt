@@ -114,12 +114,11 @@ private fun MultiShell(initial: Library, supported: Boolean, store: ProfileStore
         cleanup.launch {
             try {
                 val intent = withContext(Dispatchers.IO) {
-                    val json = SessionResources.forAdapter(profile)
+                    val json = profile.toJson().toString()
                     require(json.length < 180000)
                     EngineStorage(context, channel).intent(context, profile)
                         .putExtra("profile", json)
                         .putExtra("english", t.localized(profile.env).english)
-                        .putExtra("localizedUI", t.localized(profile.env).needsHost)
                         .putExtra("inspect", inspect)
                 }
                 launchPack.launch(intent)

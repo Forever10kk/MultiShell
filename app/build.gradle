@@ -40,8 +40,8 @@ android {
         applicationId 'app.multishell.browser'
         minSdk 35
         targetSdk 36
-        versionCode = !pack ? 7 : original ? 3 : 4
-        versionName = !pack ? '0.7.0' : original ? '0.3.0' : '0.4.0'
+        versionCode = !pack ? 8 : original ? 3 : 4
+        versionName = !pack ? '0.8.0' : original ? '0.3.0' : '0.4.0'
         buildConfigField 'String', 'ENGINE', '"' + engine + '"'
         if (pack) {
             applicationIdSuffix ".engine.$engine"

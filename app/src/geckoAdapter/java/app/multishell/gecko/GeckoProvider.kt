@@ -57,11 +57,7 @@ private class GeckoTab(
         if (profile.mode == AgentMode.CUSTOM) settings.userAgentOverride(profile.customAgent)
         else if (config.platform != Platform.DEVICE) {
             val version = GeckoSession.getDefaultUserAgent().substringAfter("Firefox/", config.channel.version)
-            val os = config.platform
-            settings.userAgentOverride(if (os == Platform.IOS)
-                "Mozilla/5.0 (" + profile.device + ") AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/" +
-                    version + " Mobile/15E148 Safari/605.1.15"
-            else "Mozilla/5.0 (" + profile.device + "; rv:" + version + ") Gecko/20100101 Firefox/" + version)
+            settings.userAgentOverride(profile.firefoxAgent(version))
         }
         session = GeckoSession(settings.build())
         session.navigationDelegate = object : GeckoSession.NavigationDelegate {

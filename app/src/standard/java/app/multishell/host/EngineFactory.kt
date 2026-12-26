@@ -64,7 +64,9 @@ class EngineFactory : AppComponentFactory() {
                 intent?.getStringExtra("storage") != EngineSession.profile)) {
             return UnavailableActivity()
         }
-        if (className == EngineSession.ACTIVITY && intent?.getBooleanExtra("localizedUI", false) == true) {
+        // The address bar always belongs to the host. Reusing a module's old
+        // activity would reintroduce its keyboard handling for some languages.
+        if (className == EngineSession.ACTIVITY) {
             return app.multishell.browser.EngineActivity()
         }
         return super.instantiateActivity(cl, className, intent)

@@ -6,7 +6,6 @@ class Words(val tag: String) {
     constructor(english: Boolean) : this(if (english) "en-US" else "zh-CN")
     private val code = BrowserText.code(tag)
     val english = code != "zh"
-    val needsHost = code != "zh" && code != "en"
     operator fun invoke(zh: String, en: String): String =
         if (!english) zh else BrowserText.dictionary(code)[en] ?: en
     fun mode(profile: Profile): String {

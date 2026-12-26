@@ -22,11 +22,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -45,7 +51,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: () -> Unit) {
     val t = LocalWords.current
     val context = LocalContext.current
-    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val pageFocus = remember { FocusRequester() }
     val addressFocus = remember { FocusRequester() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var target by remember { mutableStateOf(if (inspect) Address.CHECK else profile.home) }
@@ -60,13 +67,24 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
     var menu by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf(false) }
     val viewport = if (preview) profile.env.size else null
+    var keyboardNavigation by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf(TextFieldValue()) }
     val start = target.isEmpty()
     val favorite = actual in profile.bookmarks
     fun notice(value: String) = Toast.makeText(context, value, Toast.LENGTH_SHORT).show()
+    // The first toolbar action leaves this profile. Keep initial and post-submit
+    // keyboard focus on the page until the user navigates to a specific control.
+    LaunchedEffect(Unit) {
+        if (start && !editing) pageFocus.requestFocus()
+    }
+    fun finishEditing() {
+        editing = false
+        keyboard?.hide()
+        pageFocus.requestFocus()
+    }
     fun open(url: String) {
-        focus.clearFocus()
+        if (editing) finishEditing()
         if (!Address.isSite(url)) {
             notice(t("仅支持有效的 HTTPS 网址", "Enter a valid HTTPS URL"))
             return
@@ -77,8 +95,15 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
         secondary?.load(url)
         view?.let { WebEngine.load(it, url, profile) }
     }
+    fun submitAddress() {
+        if (!editing) return
+        val url = Address.resolve(draft.text)
+        if (url == null) notice(t("请输入关键词或 HTTPS 网址", "Enter search terms or an HTTPS URL"))
+        else open(url)
+    }
     fun home() {
-        focus.clearFocus()
+        keyboardNavigation = false
+        finishEditing()
         target = ""
         actual = ""
         error = null
@@ -89,7 +114,7 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
     }
     fun navigateBack() {
         when {
-            editing -> focus.clearFocus()
+            editing -> finishEditing()
             back && !failed -> secondary?.back() ?: view?.goBack()
             !start -> home()
             else -> leave()
@@ -113,10 +138,24 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    Column(Modifier.fillMaxSize().background(White)) {
+    Column(Modifier.fillMaxSize().background(White).onPreviewKeyEvent { event ->
+        if (!editing && !keyboardNavigation && event.type == KeyEventType.KeyDown) {
+            when (event.key) {
+                Key.Tab, Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown ->
+                    keyboardNavigation = true
+                else -> Unit
+            }
+        }
+        false
+    }) {
         Row(Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Action(t("返回环境列表", "All profiles"), Glyph.GRID, badges[profile.color].color) { leave() }
+            // Switching from touch to keyboard can reset focus to the first button.
+            // Enter alone must never select the exit action. Touch, accessibility
+            // clicks and intentional Tab/D-pad navigation remain available.
+            Box(Modifier.focusProperties { canFocus = keyboardNavigation }) {
+                Action(t("返回环境列表", "All profiles"), Glyph.GRID, badges[profile.color].color) { leave() }
+            }
             Row(Modifier.weight(1f).background(Paper, RoundedCornerShape(16.dp))
                 .heightIn(min = 46.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val trusted = !start && !editing && error == null && progress == 100 && actual.startsWith("https://")
@@ -128,6 +167,7 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
                         modifier = Modifier.weight(1f).semantics { contentDescription = t("地址栏", "Address bar") }
                             .clickable {
                                 draft = TextFieldValue(actual, TextRange(0, actual.length))
+                                keyboardNavigation = false
                                 editing = true
                             }.padding(vertical = 12.dp))
                 } else {
@@ -135,17 +175,29 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
                     LaunchedEffect(Unit) { addressFocus.requestFocus() }
                     BasicTextField(draft, { draft = it },
                         modifier = Modifier.weight(1f).semantics { contentDescription = t("编辑网址", "Edit address") }
-                            .focusRequester(addressFocus).onFocusChanged {
+                            .focusRequester(addressFocus)
+                            .onPreviewKeyEvent { event ->
+                                // Keep the entire key sequence in the editor. Navigate
+                                // on release so key repeats cannot activate the toolbar.
+                                if (event.key != Key.Enter && event.key != Key.NumPadEnter) false
+                                else {
+                                    if (event.type == KeyEventType.KeyUp && !event.nativeKeyEvent.isCanceled) {
+                                        submitAddress()
+                                    }
+                                    true
+                                }
+                            }
+                            .onFocusChanged {
                                 if (it.isFocused) hadFocus = true else if (hadFocus) editing = false
                             }.padding(vertical = 12.dp),
                         textStyle = TextStyle(color = Ink, fontSize = 15.sp), singleLine = true,
                         cursorBrush = SolidColor(Accent),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri,
                             autoCorrectEnabled = false, imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = {
-                            val url = Address.resolve(draft.text)
-                            if (url == null) notice(t("请输入关键词或 HTTPS 网址", "Enter search terms or an HTTPS URL")) else open(url)
-                        }),
+                        keyboardActions = KeyboardActions(
+                            onGo = { submitAddress() }, onDone = { submitAddress() },
+                            onSearch = { submitAddress() }, onSend = { submitAddress() }
+                        ),
                         decorationBox = { input ->
                             Box {
                                 if (draft.text.isBlank()) Text(t("搜索或输入网址", "Search or enter URL"), color = Quiet,
@@ -181,7 +233,8 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
         if (!start && progress in 1..99 && error == null) {
             LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth().height(2.dp))
         } else HorizontalDivider(Modifier.height(2.dp), color = Paper)
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f).fillMaxWidth().focusRequester(pageFocus).focusable(),
+            contentAlignment = Alignment.Center) {
             if (start) {
                 StartPage(profile, ::open) { save(profile.toggleBookmark(it)) }
             } else if (!failed && profile.env.channel != Channel.SYSTEM) {

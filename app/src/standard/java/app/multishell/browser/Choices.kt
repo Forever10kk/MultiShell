@@ -24,20 +24,25 @@ fun Note(value: String, warn: Boolean = false) {
 }
 
 @Composable
-fun <T> Choice(title: String, current: T, options: List<T>, label: (T) -> String,
-               icon: Glyph = Glyph.FORWARD, onPick: (T) -> Unit) {
-    val t = LocalWords.current
-    var choosing by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().clickable { choosing = true }.heightIn(min = 49.dp),
+fun ChoiceRow(title: String, value: String, icon: Glyph = Glyph.FORWARD, open: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 49.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            Text(label(current), fontSize = 14.sp, color = Accent, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(value, fontSize = 14.sp, color = Accent, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(6.dp))
         Mark(icon, Quiet, 16)
     }
+}
+
+@Composable
+fun <T> Choice(title: String, current: T, options: List<T>, label: (T) -> String,
+               icon: Glyph = Glyph.FORWARD, onPick: (T) -> Unit) {
+    val t = LocalWords.current
+    var choosing by remember { mutableStateOf(false) }
+    ChoiceRow(title, label(current), icon) { choosing = true }
     if (!choosing) return
     var query by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = { choosing = false }, title = { Headline(title) },

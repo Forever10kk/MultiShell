@@ -85,10 +85,21 @@ internal object SessionResources {
     private fun needsTrigger(env: Environment) = env.requiresScript &&
         !env.copy(device = DeviceSettings()).requiresScript
 
-    fun forAdapter(profile: Profile): String {
+    fun forChromium(profile: Profile): String {
         val env = profile.env
-        if (!needsTrigger(env)) return profile.toJson().toString()
-        val zone = ZoneId.systemDefault().id.takeIf { it in Environment.zones } ?: "UTC"
-        return profile.copy(env = env.copy(zone = zone)).toJson().toString()
+        require(env.channel.family == Family.CHROMIUM)
+        val data = profile.toJson()
+        if (needsTrigger(env)) {
+            val zone = ZoneId.systemDefault().id.takeIf { it in Environment.zones } ?: "UTC"
+            data.getJSONObject("environment").put("zone", zone)
+        }
+        // Installed 0.3/0.4 modules predate the phone catalog. They understand a
+        // custom UA. Only the copy sent to the engine uses that transport format.
+        if (profile.mode.brand != null) {
+            val ua = profile.userAgent("Chrome/${env.channel.version}")
+            check(AgentMode.validLegacy(ua))
+            data.put("mode", AgentMode.CUSTOM.name).put("ua", ua)
+        }
+        return data.toString()
     }
 }

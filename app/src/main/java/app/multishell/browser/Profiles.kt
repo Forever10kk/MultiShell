@@ -6,24 +6,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-enum class AgentMode(val label: String, val platform: Platform? = null, val device: String? = null) {
-    MOBILE("手机模式"), DESKTOP("桌面模式"), CUSTOM("已保存的 UA"),
-    AUTO("自动"),
-    WIN("Windows 10 / 11 · x64", Platform.WINDOWS),
-    MAC("macOS · Intel", Platform.MAC),
-    LINUX("Linux · x86_64", Platform.LINUX),
-    PIXEL("Pixel 9 · Android 15", Platform.ANDROID, "Linux; Android 15; Pixel 9"),
-    GALAXY("Galaxy S24 · Android 14", Platform.ANDROID, "Linux; Android 14; SM-S921B"),
-    IPHONE("iPhone · iOS 18", Platform.IOS),
-    IPAD("iPad · iPadOS 18", Platform.IOS, "iPad; CPU OS 18_0 like Mac OS X");
-
-    companion object {
-        fun choices(saved: String) = listOf(AUTO, MOBILE, DESKTOP, WIN, MAC, LINUX, PIXEL, GALAXY, IPHONE, IPAD) +
-            if (validLegacy(saved)) listOf(CUSTOM) else emptyList()
-        fun validLegacy(value: String) = value.isNotBlank() && value.length <= 512 && value.all { it in ' '..'~' }
-    }
-}
-
 data class Profile(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
@@ -56,6 +38,10 @@ data class Profile(
         mode == AgentMode.DESKTOP -> Platform.LINUX.userAgent(default)
         else -> default
     }
+
+    fun firefoxAgent(version: String) = if (env.platform == Platform.IOS)
+        "Mozilla/5.0 ($device) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/$version Mobile/15E148 Safari/605.1.15"
+    else "Mozilla/5.0 ($device; rv:$version) Gecko/20100101 Firefox/$version"
 
     fun toggleBookmark(url: String): Profile {
         if (!Address.isSite(url)) return this

@@ -65,6 +65,21 @@ class CheckPageTest {
     }
 
     @Test
+    fun phoneModelIsVisibleToTheWebPage() {
+        val p = Profile(name = "UA").withAgent(AgentMode.XIAOMI_15_ULTRA)
+        try {
+            val values = readMarkers(p)
+            assertTrue(values[2].contains("Linux; Android 15; 25010PN30C"))
+            assertEquals("Linux armv8l", values[3])
+            val galaxy = readMarkers(p.withAgent(AgentMode.GALAXY_S25_ULTRA))
+            assertTrue(galaxy[2].contains("Linux; Android 15; SM-S938B"))
+            assertEquals(values.take(2), galaxy.take(2))
+        } finally {
+            device.runOnMainSync { WebEngine.remove(p.storageName) }
+        }
+    }
+
+    @Test
     fun interfaceLanguageAndWebLanguageAreIndependent() {
         val p = Profile(name = "Locale", env = Environment(language = "fr-FR",
             ui = UiLanguage.read("ja-JP"), rtc = Rtc.OFF, graphics = Graphics.OFF))

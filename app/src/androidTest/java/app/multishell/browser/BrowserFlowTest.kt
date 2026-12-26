@@ -1,6 +1,8 @@
 package app.multishell.browser
 
+import android.view.KeyEvent
 import android.view.WindowInsets
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Rule
@@ -8,6 +10,23 @@ import org.junit.Test
 
 class BrowserFlowTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+
+    private fun waitForKeyboardToClose() {
+        // The system IME can still be animating even after Compose becomes idle.
+        ui.waitUntil(timeoutMillis = 5000) {
+            ui.runOnIdle {
+                ui.activity.window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == false
+            }
+        }
+        ui.waitForIdle()
+    }
+
+    private fun enterProfileName(name: String) {
+        val field = ui.onAllNodes(hasSetTextAction())[0]
+        field.performTextInput(name)
+        ui.runOnUiThread { ui.activity.window.insetsController?.hide(WindowInsets.Type.ime()) }
+        waitForKeyboardToClose()
+    }
 
     @Test
     fun engineManagerAndLanguageSwitch() {
@@ -33,15 +52,68 @@ class BrowserFlowTest {
     fun choosePresetAndCreateWithoutTypingAgent() {
         val name = "中文环境" + System.nanoTime().toString().takeLast(6)
         ui.onNodeWithText("新建环境").performClick()
-        ui.onAllNodes(hasSetTextAction())[0].performTextInput(name)
+        enterProfileName(name)
         ui.onNodeWithText("User-Agent").performScrollTo().performClick()
         ui.onNodeWithText("Pixel 9 · Android 15").performScrollTo().performClick()
         ui.onNodeWithText("Android").assertExists()
         ui.onNodeWithText("创建环境").performClick()
+        waitForKeyboardToClose()
         ui.onNodeWithContentDescription(name + "的更多操作").performScrollTo().performClick()
         ui.onNodeWithText("删除环境").performClick()
         ui.onNodeWithText("确认删除环境").performClick()
         ui.onNodeWithText(name).assertDoesNotExist()
+    }
+
+    @Test
+    fun filterPhonesByBrandAndCodeAndOpenTheSavedModel() {
+        val name = "Phone-" + System.nanoTime().toString().takeLast(6)
+        ui.onNodeWithText("新建环境").performClick()
+        enterProfileName(name)
+        ui.onNodeWithText("User-Agent").performScrollTo().performClick()
+        ui.onNodeWithText("三星").performClick()
+        ui.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("sms938b")
+        ui.onNodeWithText("Galaxy S25 Ultra · Android 15").performClick()
+        waitForKeyboardToClose()
+        ui.onNodeWithText("Android").assertExists()
+        ui.onNodeWithText("创建环境").performClick()
+        waitForKeyboardToClose()
+        ui.onNodeWithContentDescription(name + "的更多操作").performScrollTo().performClick()
+        ui.onNodeWithText("编辑环境").performClick()
+        ui.onNodeWithText("Galaxy S25 Ultra · Android 15").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithContentDescription("返回").performClick()
+        ui.onNodeWithContentDescription(name + "的更多操作").performScrollTo().performClick()
+        ui.onNodeWithText("删除环境").performClick()
+        ui.onNodeWithText("确认删除环境").performClick()
+    }
+
+    @Test
+    fun repeatedEnterAfterAddressSubmissionDoesNotExit() {
+        val name = "Enter-" + System.nanoTime().toString().takeLast(6)
+        ui.onNodeWithText("新建环境").performClick()
+        enterProfileName(name)
+        ui.onNodeWithText("创建环境").performClick()
+        waitForKeyboardToClose()
+        ui.onNodeWithText(name).performScrollTo().performClick()
+        val input = InstrumentationRegistry.getInstrumentation()
+        // An early key before the editor takes focus must not activate "All profiles".
+        ui.onNodeWithContentDescription("地址栏").assertExists()
+        repeat(2) { input.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER) }
+        ui.onNodeWithContentDescription("返回环境列表").assertExists().assert(!isFocused())
+        for (code in listOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            if (ui.onAllNodesWithContentDescription("地址栏").fetchSemanticsNodes().isNotEmpty()) {
+                ui.onNodeWithContentDescription("地址栏").performClick()
+            }
+            ui.onNodeWithContentDescription("编辑网址").assertIsFocused().performTextReplacement(Address.CHECK)
+            input.sendKeyDownUpSync(code)
+            ui.onNodeWithContentDescription("地址栏").assertTextEquals(Address.CHECK)
+            ui.onNodeWithContentDescription("返回环境列表").assertExists().assert(!isFocused())
+            input.sendKeyDownUpSync(code)
+            ui.onNodeWithContentDescription("地址栏").assertTextEquals(Address.CHECK)
+        }
+        ui.onNodeWithContentDescription("返回环境列表").performClick()
+        ui.onNodeWithContentDescription(name + "的更多操作").performScrollTo().performClick()
+        ui.onNodeWithText("删除环境").performClick()
+        ui.onNodeWithText("确认删除环境").performClick()
     }
 
     @Test
@@ -83,7 +155,7 @@ class BrowserFlowTest {
     fun setDevicePreviewAndCheckFromEditor() {
         val name = "Device-" + System.nanoTime().toString().takeLast(6)
         ui.onNodeWithText("新建环境").performClick()
-        ui.onAllNodes(hasSetTextAction())[0].performTextInput(name)
+        enterProfileName(name)
         ui.onNodeWithText("设备特征").performClick()
         ui.onNodeWithText("选择设备模板").performClick()
         ui.onNodeWithText("Pixel 9 · Android 15").performScrollTo().performClick()
@@ -106,14 +178,9 @@ class BrowserFlowTest {
     fun createBrowseReplaceAddressAndDelete() {
         val name = "Test-" + System.currentTimeMillis()
         ui.onNodeWithText("新建环境").performClick()
-        ui.onAllNodes(hasSetTextAction())[0].performTextInput(name)
+        enterProfileName(name)
         ui.onNodeWithText("创建环境").performClick()
-        // The system IME can still be animating even after Compose becomes idle.
-        ui.waitUntil(timeoutMillis = 5000) {
-            ui.runOnIdle {
-                ui.activity.window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == false
-            }
-        }
+        waitForKeyboardToClose()
         ui.onNodeWithText(name).performScrollTo().assertIsDisplayed().performClick()
         ui.onNodeWithText("环境自检").performClick()
         ui.onNodeWithContentDescription("地址栏").assertTextEquals(Address.CHECK).performClick()

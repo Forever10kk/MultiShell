@@ -64,14 +64,14 @@ object WebEngine {
             if (platform != Platform.DEVICE &&
                 WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
                 val metadata = UserAgentMetadata.Builder(WebSettingsCompat.getUserAgentMetadata(web.settings))
-                    .setPlatform(platform.title).setPlatformVersion(platform.version)
+                    .setPlatform(platform.title)
+                    .setPlatformVersion(profile.mode.android?.let { "$it.0.0" } ?: platform.version)
                     .setMobile(platform.mobile).setBitness(64)
                     .setArchitecture(if (platform.mobile) "arm" else "x86")
-                    .setModel(when (profile.mode) {
-                        AgentMode.IPAD -> "iPad"
-                        AgentMode.PIXEL -> "Pixel 9"
-                        AgentMode.GALAXY -> "SM-S921B"
-                        else -> if (platform == Platform.IOS) "iPhone" else ""
+                    .setModel(profile.mode.modelCode ?: when {
+                        profile.mode == AgentMode.IPAD -> "iPad"
+                        platform == Platform.IOS -> "iPhone"
+                        else -> ""
                     })
                 WebSettingsCompat.setUserAgentMetadata(web.settings, metadata.build())
             }
