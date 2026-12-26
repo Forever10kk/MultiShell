@@ -19,3 +19,7 @@ class TabEvents(
     val error: (Boolean) -> Unit,
     val title: (String) -> Unit = {}
 )
+
+interface EngineProvider {
+    fun create(context: android.content.Context, profile: Profile, english: Boolean, events: TabEvents): EngineTab
+}

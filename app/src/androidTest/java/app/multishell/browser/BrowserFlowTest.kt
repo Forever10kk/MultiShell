@@ -1,5 +1,6 @@
 package app.multishell.browser
 
+import android.view.WindowInsets
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Rule
@@ -44,12 +45,76 @@ class BrowserFlowTest {
     }
 
     @Test
+    fun changingVendorReplacesRendererAndFiltersTheList() {
+        ui.onNodeWithText("新建环境").performClick()
+        ui.onNodeWithText("隐私图形").performClick()
+        ui.onNodeWithText("WebGL").performClick()
+        ui.onNodeWithText("选择厂商和渲染器").performClick()
+        ui.onNodeWithText("厂商").performClick()
+        ui.onNodeWithText("NVIDIA Corporation").performScrollTo().performClick()
+        ui.onNodeWithText("NVIDIA GeForce RTX 3060").assertExists()
+        ui.onNodeWithText("渲染器").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("4070")
+        ui.onNodeWithText("NVIDIA GeForce RTX 4070").performClick()
+        ui.onNodeWithText("厂商").performClick()
+        ui.onNodeWithText("ARM").performClick()
+        ui.onNodeWithText("Mali-G715").assertExists()
+        ui.onNodeWithText("NVIDIA GeForce RTX 4070").assertDoesNotExist()
+        ui.onNodeWithText("渲染器").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("4070")
+        ui.onNodeWithText("没有匹配项").assertExists()
+    }
+
+    @Test
+    fun webAndInterfaceLanguagesShareTheSearchableCatalog() {
+        ui.onNodeWithText("新建环境").performClick()
+        ui.onNodeWithText("地区显示").performClick()
+        ui.onNodeWithText("跟随网页语言").assertExists()
+        for ((title, tag) in listOf("网页语言" to "ja-JP", "界面语言" to "fr-FR")) {
+            ui.onNodeWithText(title).performScrollTo().performClick()
+            ui.onNode(hasSetTextAction()).performTextInput(tag)
+            ui.onNode(hasText(tag, substring = true) and hasClickAction() and !hasSetTextAction()).performClick()
+        }
+        ui.onNodeWithText("ja-JP", substring = true).assertExists()
+        ui.onNodeWithText("fr-FR", substring = true).assertExists()
+    }
+
+    @Test
+    fun setDevicePreviewAndCheckFromEditor() {
+        val name = "Device-" + System.nanoTime().toString().takeLast(6)
+        ui.onNodeWithText("新建环境").performClick()
+        ui.onAllNodes(hasSetTextAction())[0].performTextInput(name)
+        ui.onNodeWithText("设备特征").performClick()
+        ui.onNodeWithText("选择设备模板").performClick()
+        ui.onNodeWithText("Pixel 9 · Android 15").performScrollTo().performClick()
+        ui.onNodeWithText("特征摘要").performClick()
+        ui.onNodeWithText("412 × 915").assertExists()
+        ui.onNodeWithText("Linux; Android 15; Pixel 9").assertExists()
+        ui.onNodeWithText("完成").performClick()
+        ui.onNodeWithText("保存并自检").performClick()
+        ui.onNodeWithContentDescription("地址栏").assertTextEquals(Address.CHECK)
+        ui.onNodeWithContentDescription("返回环境列表").performClick()
+        ui.onNodeWithContentDescription(name + "的环境自检").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("地址栏").assertTextEquals(Address.CHECK)
+        ui.onNodeWithContentDescription("返回环境列表").performClick()
+        ui.onNodeWithContentDescription(name + "的更多操作").performScrollTo().performClick()
+        ui.onNodeWithText("删除环境").performClick()
+        ui.onNodeWithText("确认删除环境").performClick()
+    }
+
+    @Test
     fun createBrowseReplaceAddressAndDelete() {
         val name = "Test-" + System.currentTimeMillis()
         ui.onNodeWithText("新建环境").performClick()
         ui.onAllNodes(hasSetTextAction())[0].performTextInput(name)
         ui.onNodeWithText("创建环境").performClick()
-        ui.onNodeWithText(name).performScrollTo().performClick()
+        // The system IME can still be animating even after Compose becomes idle.
+        ui.waitUntil(timeoutMillis = 5000) {
+            ui.runOnIdle {
+                ui.activity.window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == false
+            }
+        }
+        ui.onNodeWithText(name).performScrollTo().assertIsDisplayed().performClick()
         ui.onNodeWithText("环境自检").performClick()
         ui.onNodeWithContentDescription("地址栏").assertTextEquals(Address.CHECK).performClick()
         val editor = ui.onNodeWithContentDescription("编辑网址")

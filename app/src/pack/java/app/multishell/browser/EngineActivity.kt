@@ -26,7 +26,10 @@ class EngineActivity : ComponentActivity() {
         val initial = runCatching {
             Profile.fromJson(JSONObject(requireNotNull(intent.getStringExtra("profile"))))
         }.getOrNull()
-        if (initial == null || initial.env.channel.key != BuildConfig.ENGINE ||
+        val hosted = BuildConfig.ENGINE == "base"
+        val channel = if (hosted) intent.getStringExtra("engineKey") else BuildConfig.ENGINE
+        if (initial == null || initial.env.channel.key != channel ||
+            hosted && initial.storageName != intent.getStringExtra("storage") ||
             initial.env.validate() != null || (initial.home.isNotEmpty() && !Address.isSite(initial.home))) {
             finish()
             return
@@ -35,7 +38,7 @@ class EngineActivity : ComponentActivity() {
             statusBarStyle = androidx.activity.SystemBarStyle.light(0, 0),
             navigationBarStyle = androidx.activity.SystemBarStyle.light(0, 0)
         )
-        val words = Words(intent.getBooleanExtra("english", false)).localized(initial.env.ui)
+        val words = Words(intent.getBooleanExtra("english", false)).localized(initial.env)
         setContent {
             var profile by remember { mutableStateOf(initial) }
             MaterialTheme(colorScheme = ShellColors) {

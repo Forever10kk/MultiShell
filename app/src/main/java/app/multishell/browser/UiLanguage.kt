@@ -2,8 +2,13 @@ package app.multishell.browser
 
 import androidx.compose.runtime.staticCompositionLocalOf
 
-class Words(val english: Boolean) {
-    operator fun invoke(zh: String, en: String): String = if (english) en else zh
+class Words(val tag: String) {
+    constructor(english: Boolean) : this(if (english) "en-US" else "zh-CN")
+    private val code = BrowserText.code(tag)
+    val english = code != "zh"
+    val needsHost = code != "zh" && code != "en"
+    operator fun invoke(zh: String, en: String): String =
+        if (!english) zh else BrowserText.dictionary(code)[en] ?: en
     fun mode(profile: Profile): String {
         val os = profile.env.platform
         if (os != Platform.DEVICE) return os.title
@@ -16,11 +21,7 @@ class Words(val english: Boolean) {
         }
     }
 
-    fun localized(language: UiLanguage) = when (language) {
-        UiLanguage.APP -> this
-        UiLanguage.ZH -> Words(false)
-        UiLanguage.EN -> Words(true)
-    }
+    fun localized(env: Environment) = Words(env.ui.resolve(env.language, tag))
 }
 
 val LocalWords = staticCompositionLocalOf { Words(false) }

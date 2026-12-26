@@ -13,22 +13,23 @@ import java.util.concurrent.TimeUnit
 class CheckPageTest {
     private val device = InstrumentationRegistry.getInstrumentation()
 
-    private fun readMarkers(profile: Profile): List<String> {
+    private fun readMarkers(profile: Profile, extra: Boolean = false, target: Profile = profile): List<String> {
         val result = CompletableFuture<String>()
         lateinit var web: WebView
         device.runOnMainSync {
             web = WebEngine.create(device.targetContext, profile)
             web.webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(v: WebView, req: WebResourceRequest) =
-                    WebEngine.checkResponse(device.targetContext, req)
+                    WebEngine.checkResponse(device.targetContext, req, profile = target)
 
                 override fun onPageFinished(v: WebView, url: String) {
                     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                         v.evaluateJavascript(
-                            "['cookie','storage','agent','platform','language','timezone','geo','size','rtc','gl']" +
+                            (if (extra) "['threads','memory','touch','ratio','dnt','canvas','audio','storage','database','diff','platform']"
+                                else "['cookie','storage','agent','platform','language','timezone','geo','size','rtc','gl']") +
                                 ".map(id => document.getElementById(id).textContent)"
                         ) { result.complete(it) }
-                    }, 120)
+                    }, if (extra) 800 else 260)
                 }
             }
             web.loadUrl(Address.CHECK)
@@ -47,7 +48,7 @@ class CheckPageTest {
     @Test
     fun pageReadsActualProfileOptions() {
         val profile = Profile(name = "Emulation", env = Environment(platform = Platform.WINDOWS,
-            language = "fr-FR", zone = "Asia/Tokyo", location = Location(35.6, 139.7),
+            language = "fr-FR", ui = UiLanguage.ZH, zone = "Asia/Tokyo", location = Location(35.6, 139.7),
             size = ScreenSize(1366, 768), rtc = Rtc.OFF, graphics = Graphics.OFF))
         try {
             val readings = readMarkers(profile)
@@ -60,6 +61,53 @@ class CheckPageTest {
             assertEquals(readings.take(2), changed.take(2))
         } finally {
             device.runOnMainSync { WebEngine.remove(profile.storageName) }
+        }
+    }
+
+    @Test
+    fun interfaceLanguageAndWebLanguageAreIndependent() {
+        val p = Profile(name = "Locale", env = Environment(language = "fr-FR",
+            ui = UiLanguage.read("ja-JP"), rtc = Rtc.OFF, graphics = Graphics.OFF))
+        try {
+            val values = readMarkers(p)
+            assertEquals("fr-FR", values[4])
+            assertEquals(listOf("無効または利用不可", "無効または利用不可"), values.takeLast(2))
+        } finally {
+            device.runOnMainSync { WebEngine.remove(p.storageName) }
+        }
+    }
+
+    @Test
+    fun measuresHardwareAndRestrictionsAndRestoresValues() {
+        val p = DevicePreset.WINDOWS.applyTo(Profile(name = "Hardware"))
+        val restricted = p.env.device.copy(doNotTrack = true, blockCanvasRead = true, blockOfflineAudio = true,
+            blockLocal = true, blockDatabase = true)
+        try {
+            val first = readMarkers(p)
+            val readings = readMarkers(p.copy(env = p.env.copy(device = restricted)), extra = true)
+            assertEquals(listOf("8", "8 GB", "0", "1", "1", "已限制", "禁用或不可用",
+                "已限制", "禁用或不可用", "0", "Win32"), readings)
+            val restored = readMarkers(DevicePreset.IPAD.applyTo(p), extra = true)
+            assertEquals("iPad", restored.last())
+            assertEquals("可用", restored[5])
+            assertEquals("可用", restored[8])
+            assertEquals(first[1], restored[7])
+        } finally {
+            device.runOnMainSync { WebEngine.remove(p.storageName) }
+        }
+    }
+
+    @Test
+    fun wrongTargetShowsDifferencesWithoutOverwritingReadings() {
+        val actual = DevicePreset.PIXEL.applyTo(Profile(name = "Measured"))
+        val target = actual.copy(env = actual.env.copy(device = actual.env.device.copy(threads = 12, touch = 0)))
+        try {
+            val values = readMarkers(actual, extra = true, target = target)
+            assertEquals("8", values[0])
+            assertEquals("5", values[2])
+            assertEquals("2", values[9])
+        } finally {
+            device.runOnMainSync { WebEngine.remove(actual.storageName) }
         }
     }
 

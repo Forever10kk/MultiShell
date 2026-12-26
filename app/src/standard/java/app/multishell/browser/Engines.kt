@@ -1,11 +1,9 @@
 package app.multishell.browser
 
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,8 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.FileProvider
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.*
 import java.io.File
@@ -34,19 +30,11 @@ import javax.net.ssl.HttpsURLConnection
 class EnginePackage(val channel: Channel) {
     val abi = Build.SUPPORTED_ABIS.firstOrNull { it == "arm64-v8a" || it == "x86_64" }
     private val version = channel.revisionName
-    val name = "MultiShell-$version-${channel.fileId}-$abi.apk"
     val resource = "${channel.fileId}-$abi.zip"
     val url = "https://github.com/Forever10kk/MultiShell/releases/download/engines-$version/$resource"
 
-    fun file(context: Context) = File(context.cacheDir, "engines/$name")
-
-    fun installed(context: Context): Boolean = runCatching {
-        if (channel == Channel.SYSTEM) return WebEngine.supported()
-        val pm = context.packageManager
-        val installed = pm.getPackageInfo(channel.packageName, PackageManager.PackageInfoFlags.of(0L))
-        installed.longVersionCode == channel.revision.toLong() && installed.versionName == version &&
-            pm.checkSignatures(context.packageName, channel.packageName) == PackageManager.SIGNATURE_MATCH
-    }.getOrDefault(false)
+    fun installed(context: Context): Boolean =
+        if (channel == Channel.SYSTEM) WebEngine.supported() else EngineStorage(context, channel).ready()
 
     // Do not trust a file name, download URL, or a checksum supplied by the same server.
     fun verify(context: Context, file: File): Boolean = runCatching {
@@ -63,9 +51,7 @@ class EnginePackage(val channel: Channel) {
 
     suspend fun prepare(context: Context, source: Uri?, report: (Int) -> Unit) = withContext(Dispatchers.IO) {
         check(abi != null && channel != Channel.SYSTEM)
-        val dest = file(context)
-        check(dest.parentFile!!.let { it.isDirectory || it.mkdirs() })
-        val part = File.createTempFile("component-", ".part.apk", dest.parentFile)
+        val part = File.createTempFile("engine-", ".part.apk", context.cacheDir)
         try {
             if (source == null) {
                 val connection = URL(url).openConnection() as HttpsURLConnection
@@ -83,7 +69,7 @@ class EnginePackage(val channel: Channel) {
             }
             ensureActive()
             check(verify(context, part))
-            check(part.renameTo(dest))
+            EngineStorage(context, channel).stage(this@EnginePackage, part)
         } finally { part.delete() }
     }
 
@@ -94,6 +80,7 @@ class EnginePackage(val channel: Channel) {
             check(entry.name == "engine.apk" && entry.method == java.util.zip.ZipEntry.STORED &&
                 entry.size in 1..MAX_BYTES && entry.compressedSize == entry.size)
             part.outputStream().buffered().use { out ->
+                check(part.setReadOnly())
                 val bytes = ByteArray(128 * 1024)
                 var count = 0L
                 var last = -1
@@ -117,49 +104,36 @@ class EnginePackage(val channel: Channel) {
 
     companion object { private const val MAX_BYTES = 260_000_000L }
 
-    fun install(context: Context) {
-        val uri = FileProvider.getUriForFile(context, context.packageName + ".engines", file(context))
-        context.startActivity(Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-    }
 }
 
 @Composable
-fun Engines(initial: Channel = Channel.C158, close: () -> Unit) {
+fun Engines(initial: Channel = Channel.C158, onUse: ((Channel) -> Unit)? = null,
+            resumeCheck: Boolean? = null, close: () -> Unit) {
     val ctx = LocalContext.current
     val t = LocalWords.current
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(if (initial == Channel.SYSTEM) Channel.C158 else initial) }
     val pack = remember(selected) { EnginePackage(selected) }
-    var ready by remember(selected) { mutableStateOf(false) }
+    var remove by remember(selected) { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
     var installed by remember(selected) { mutableStateOf(false) }
     var checking by remember(selected) { mutableStateOf(true) }
     var error by remember(selected) { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(-1) }
     var job by remember { mutableStateOf<Job?>(null) }
-    var installAllowed by remember { mutableStateOf(false) }
     var cancel by remember { mutableStateOf(false) }
-    LifecycleResumeEffect(selected) {
-        installAllowed = ctx.packageManager.canRequestPackageInstalls()
+    LaunchedEffect(selected) {
         installed = pack.installed(ctx)
-        onPauseOrDispose { }
-    }
-    LaunchedEffect(selected, installed) {
-        ready = withContext(Dispatchers.IO) {
-            val file = pack.file(ctx)
-            if (installed) { file.delete(); false } else pack.verify(ctx, file)
-        }
         checking = false
     }
     fun prepare(source: Uri?) {
-        if (job?.isActive == true) return
+        if (job?.isActive == true || removing) return
         job = scope.launch {
             error = false
             progress = 0
             try {
                 pack.prepare(ctx, source) { progress = it }
-                ready = true
+                installed = true
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -170,7 +144,9 @@ fun Engines(initial: Channel = Channel.C158, close: () -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) prepare(uri)
     }
-    val leave = { if (progress >= 0) cancel = true else close() }
+    val leave: () -> Unit = {
+        if (progress >= 0) cancel = true else if (!removing) close()
+    }
     BackHandler { leave() }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -181,40 +157,41 @@ fun Engines(initial: Channel = Channel.C158, close: () -> Unit) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             EngineCard(t("选择内核", "Choose engine"), Glyph.PLANET, pack.abi.orEmpty()) {
-                if (progress < 0) {
+                if (progress < 0 && !removing) {
                     Choice(t("内核类型", "Engine"), selected.family, listOf(Family.CHROMIUM, Family.FIREFOX),
                         { it.title }) { family -> if (family != selected.family) selected = Channel.entries.first { it.family == family } }
                     HorizontalDivider()
-                    VersionPicker(selected) { selected = it }
+                    VersionPicker(selected, installed) { selected = it }
                 } else Note(selected.title)
-                if (selected.singleProfile) Note(t("此历史版本只支持一个环境。切换到另一环境前需清除原环境数据或卸载该组件。页面配置在加载完成后应用。", "One profile per legacy version. Clear its site data or uninstall that component before reuse. Page options apply after loading."), true)
+                if (selected.singleProfile) Note(t("此历史版本只支持一个环境。切换到另一环境前需清除原环境数据。页面配置在加载完成后应用。", "One profile per legacy version. Clear its site data before reuse. Page options apply after loading."), true)
                 if (selected.previous) Note(t("历史版本仅供兼容性测试，请勿用于敏感账号。", "Older build for testing. Avoid sensitive accounts."), true)
                 Note(if (selected.family == Family.CHROMIUM)
                     t("开源 Chromium · Cefrium 独立内核，非 Google Chrome 应用。", "Open-source Chromium via Cefrium, independent of Google Chrome.")
                     else t("Mozilla GeckoView · Firefox 使用的网页内核。", "Mozilla GeckoView · the web engine in Firefox."))
                 when {
+                    removing -> Note(t("正在移除内核…", "Removing engine…"))
                     installed -> {
-                        Note(t("已安装 · 可在环境设置中选择此版本", "Installed · Select this version in a profile"))
-                        Primary(t("返回配置", "Done"), Glyph.CHECK, close)
+                        Note(t("已就绪 · 可在环境设置中选择此版本", "Ready · Select this version in a profile"))
+                        val action = when {
+                            resumeCheck == true && selected != initial -> t("切换并自检", "Switch and check")
+                            resumeCheck == true -> t("继续自检", "Run check")
+                            resumeCheck == false && selected != initial -> t("切换并打开", "Switch and open")
+                            resumeCheck == false -> t("打开环境", "Open profile")
+                            onUse != null -> t("使用此版本", "Use this version")
+                            else -> t("完成", "Done")
+                        }
+                        Primary(action, Glyph.CHECK) {
+                            onUse?.invoke(selected)
+                            close()
+                        }
+                        TextButton({ remove = true }) { Text(t("移除内核", "Remove engine")) }
                     }
                     pack.abi == null -> Note(t("目前支持 arm64-v8a 和 x86_64。", "Supports arm64-v8a and x86_64."), true)
                     checking -> Note(t("检查本地下载…", "Checking download…"))
                     progress >= 0 -> {
                         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
-                        Note(if (progress == 100) t("正在核验签名…", "Verifying signature…") else "$progress%")
+                        Note(if (progress == 100) t("正在校验并解压内核…", "Verifying and extracting…") else "$progress%")
                         TextButton({ job?.cancel() }) { Text(t("取消操作", "Cancel download")) }
-                    }
-                    ready -> {
-                        Note(t("组件已就绪 · 签名已核验", "Ready · Verified"))
-                        if (!installAllowed) Note(t("请允许 MultiShell 安装应用，返回后点确认安装。",
-                            "Allow MultiShell to install apps, then return to confirm."))
-                        Primary(if (installAllowed) t("确认安装", "Install") else t("允许安装", "Allow installation"), Glyph.CHECK) {
-                            runCatching {
-                                if (installAllowed) pack.install(ctx)
-                                else ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    "package:${ctx.packageName}".toUri()))
-                            }.onFailure { error = true }
-                        }
                     }
                     else -> {
                         Primary(t("下载 ", "Download ") + selected.version, Glyph.NEXT) { prepare(null) }
@@ -225,7 +202,7 @@ fun Engines(initial: Channel = Channel.C158, close: () -> Unit) {
                 }
                 if (error) Note(t("操作未完成。请检查所选版本、架构、文件签名、网络和存储空间。", "Check the version, architecture, signature, connection and available space."), true)
             }
-            Note(t("可从 GitHub 下载或导入本地签名组件。安装需 Android 确认，各版本分开保存网站数据。", "Download components from GitHub or import signed ZIP files. Confirm installation in Android. Each version has separate site data."))
+            Note(t("可从 GitHub 下载或导入本地签名组件。校验后即可使用，无需安装其他应用。", "Download components from GitHub or import signed ZIP files. Use it immediately after verification without installing another app."))
             val provider = WebEngine.provider()
             EngineCard("Chromium · WebView", Glyph.GLOBE, provider?.versionName ?: "—") {
                 Note(if (WebEngine.supported()) t("系统提供 · 已就绪", "Provided by Android · Ready")
@@ -234,6 +211,21 @@ fun Engines(initial: Channel = Channel.C158, close: () -> Unit) {
             Spacer(Modifier.height(16.dp))
         }
     }
+    if (remove) AlertDialog(onDismissRequest = { remove = false },
+        title = { Text(t("移除内核", "Remove engine") + " " + selected.version) },
+        text = { Text(t("保留网站数据和环境配置。重新下载后可继续使用。", "Website data and profiles will be kept for later use.")) },
+        confirmButton = { TextButton({
+            remove = false
+            removing = true
+            val storage = EngineStorage(ctx, selected)
+            job = scope.launch {
+                try {
+                    error = !withContext(Dispatchers.IO) { runCatching { storage.remove() }.getOrDefault(false) }
+                    installed = storage.ready()
+                } finally { removing = false }
+            }
+        }) { Text(t("移除", "Remove")) } },
+        dismissButton = { TextButton({ remove = false }) { Text(t("取消", "Cancel")) } })
     if (cancel) AlertDialog(onDismissRequest = { cancel = false },
         title = { Text(t("离开会取消操作", "Leaving cancels the download")) },
         confirmButton = { TextButton({ job?.cancel(); close() }) { Text(t("离开", "Leave")) } },
@@ -241,16 +233,16 @@ fun Engines(initial: Channel = Channel.C158, close: () -> Unit) {
 }
 
 @Composable
-fun VersionPicker(current: Channel, select: (Channel) -> Unit) {
+fun VersionPicker(current: Channel, refresh: Boolean? = null, select: (Channel) -> Unit) {
     val t = LocalWords.current
     val context = LocalContext.current
     var installed by remember { mutableStateOf(setOf<Channel>()) }
-    LifecycleResumeEffect(current.family) {
+    LifecycleResumeEffect(current.family, refresh) {
         installed = Channel.entries.filter { it.family == current.family && EnginePackage(it).installed(context) }.toSet()
         onPauseOrDispose {}
     }
     Choice(t("内核版本", "Version"), current, Channel.entries.filter { it.family == current.family },
-        { it.version + if (it in installed) t(" · 已安装", " · Installed") else t(" · 可下载", " · Online") }, onPick = select)
+        { it.version + if (it in installed) t(" · 已就绪", " · Ready") else t(" · 可下载", " · Online") }, onPick = select)
 }
 
 @Composable

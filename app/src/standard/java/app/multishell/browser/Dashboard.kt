@@ -87,16 +87,23 @@ fun Dashboard(library: Library, supported: Boolean, toggleLanguage: () -> Unit,
             items(matches, key = { it.id }) { profile ->
                 var menu by remember { mutableStateOf(false) }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(21.dp)).background(White)
-                    .clickable { launch(profile, false) }.padding(start = 16.dp, end = 6.dp, top = 17.dp, bottom = 17.dp),
+                    .combinedClickable(onClick = { launch(profile, false) }, onLongClick = { menu = true }).padding(start = 16.dp, end = 6.dp, top = 17.dp, bottom = 17.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     ProfileIcon(profile.color)
                     Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
                         Text(profile.name, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                             overflow = TextOverflow.Ellipsis, maxLines = 1)
                         Spacer(Modifier.height(4.dp))
-                        Text(t.mode(profile) + "  ·  " + if (profile.env.channel == Channel.SYSTEM) "WebView" else profile.env.channel.title,
-                            color = Quiet, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val channel = profile.env.channel
+                        val engine = when (channel.family) {
+                            Family.WEBVIEW -> "WebView"
+                            Family.FIREFOX -> "Firefox " + channel.version.substringBefore('.')
+                            Family.CHROMIUM -> "Chromium " + channel.version.substringBefore('.')
+                        }
+                        Text(t.mode(profile) + " · " + engine, color = Quiet,
+                            fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
+                    Action(profile.name + t("的环境自检", " profile check"), Glyph.SHIELD, Accent) { launch(profile, true) }
                     Box {
                         Action(profile.name + t("的更多操作", " options"), Glyph.MORE, Quiet) { menu = true }
                         DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(18.dp)) {
@@ -144,7 +151,7 @@ fun Dashboard(library: Library, supported: Boolean, toggleLanguage: () -> Unit,
                 Text("MultiShell " + BuildConfig.VERSION_NAME + "  ·  Android " + android.os.Build.VERSION.RELEASE)
                 Text("WebView " + (WebEngine.provider()?.versionName ?: t("不可用", "Unavailable")))
                 Text(if (supported) t("当前内核支持多环境隔离", "WebView profiles supported") else t("请更新 Android System WebView", "Update Android System WebView"), color = if (supported) Accent else Danger)
-                Text(t("各环境独立保存 Cookie、网站存储和书签。点击环境旁的更多操作，选择「环境自检」可查看本地标记。", "Each profile keeps its own cookies, storage and bookmarks. Select Profile check from the options menu."))
+                Text(t("各环境独立保存 Cookie、网站存储和书签。点盾牌自检网页特征和本地存储，长按环境展开菜单。", "Each profile keeps its own cookies, storage and bookmarks. Tap the shield to check web settings and storage. Long press a profile for options."))
                 Text(t("页面模拟不改变手机系统、GPU 或网络 IP。仅支持 HTTPS，搜索词会发送至必应。",
                     "Simulations do not change your OS, GPU or IP. HTTPS only. Searches are sent to Bing."))
                 TextButton({ info = false; manage() }) { Text(t("内核管理", "Browser engines")) }

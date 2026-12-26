@@ -5,106 +5,283 @@
 <title>MultiShell</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:660px;background:#f5f6fa;color:#191e35;padding:22px 18px 44px;font:15px/1.5 system-ui,sans-serif}
-h1{font-size:25px;margin:0 0 6px}
-h2{font-size:16px;margin:20px 2px 10px}
-p,dt,small{color:#616880}
-p{margin:0 0 16px;font-size:14px}
-dl{background:white;border-radius:18px;margin:0 0 12px;padding:4px 16px}
-dt{padding-top:12px;font-size:13px}
-dd{margin:3px 0 0;padding-bottom:12px;overflow-wrap:anywhere;font-weight:500}
-dd+dt{border-top:1px solid #edeef5}
-#cookie,#storage{color:#4c49d8;font:600 16px/1.4 monospace;letter-spacing:1px}
+body{margin:auto;max-width:680px;padding:20px 16px 36px;background:#f5f6fa;color:#191e35;font:15px/1.5 system-ui,sans-serif}
+header,.tools,h2,dt{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:24px;margin:0;letter-spacing:-.4px}
+button{font:600 14px/1.25 system-ui,sans-serif;cursor:pointer;background:transparent;color:#443bc7;border:0;min-height:44px;padding:0 8px;border-radius:14px}
+button:active{background:#dad8fd}
+#summary{background:linear-gradient(120deg,#3431a1,#5448df 68%,#7058e9);border-radius:20px;padding:17px 19px;color:white;margin:12px 0}
+#engine{font-size:13px;opacity:.93;overflow-wrap:anywhere}
+.counters{display:grid;grid-template-columns:repeat(3,1fr);margin:13px 0 12px}
+.counters>div{border-inline-end:1px solid #ffffff4a;display:grid;gap:2px;padding-inline-start:17px;font-size:13px;min-width:0;overflow-wrap:anywhere;color:#f4f3ff}
+.counters>div:first-child{padding-inline-start:0}.counters>div:last-child{border:0}
+strong{font-size:28px;font-variant-numeric:tabular-nums;line-height:1.2;color:white}
+#caption{border-top:1px solid #ffffff38;padding-top:11px;font-size:13px;line-height:1.45}
+.tools{position:sticky;top:0;z-index:1;padding:6px 0;background:#f5f6fa;gap:5px}
+.tools button{flex:1;overflow-wrap:anywhere;color:#5a6177;font-size:13px}
+.tools [aria-pressed=true]{background:white;box-shadow:0 1px 3px #26244619;color:#463dc7}
+h2{font-size:16px;margin:16px 2px 10px}h2 span{font-size:12px;color:#676f86;font-weight:500}
+dl{background:white;border-radius:18px;margin:0;padding:3px 16px}
+.item{padding:13px 0;border-bottom:1px solid #edf0f5}
+.item:last-child{border:0}
+dt{font-size:13px;color:#555e78}
+dd{font-size:15px;overflow-wrap:anywhere;margin:4px 0 0;font-weight:600}
+small,footer{color:#646d86;font-size:13px;overflow-wrap:anywhere}
+footer{margin:20px 2px 0;line-height:1.65}
+.badge{padding:2px 8px;background:#f1f3f8;color:#656e87;font-size:12px;border-radius:7px;white-space:nowrap}
+.pass .badge{color:#006550;background:#def6ee}
+.diff .badge{color:#a03415;background:#ffede5}
+.na .badge{color:#815810;background:#fff1cf}
+#cookie,#storage{color:#4c49d8;font:600 16px/1.4 monospace;letter-spacing:.5px}
 #agent{font:14px/1.55 monospace}
-small{font-size:13px}
+#empty{text-align:center;padding:32px 5px;color:#59627a}
+[hidden]{display:none!important}
 </style>
 <noscript>请启用 JavaScript 运行自检。Enable JavaScript to run checks.</noscript>
-<h1></h1><p></p>
-<h2></h2><dl id="identity"></dl>
-<h2></h2><dl id="region"></dl>
-<h2></h2><dl id="privacy"></dl>
-<h2></h2><dl id="persistence"></dl>
-<small></small>
+<header><h1></h1><button id="refresh"></button></header>
+<div id="summary">
+  <div id="engine"></div>
+  <div class="counters">
+    <div><strong id="pass">–</strong><span></span></div>
+    <div><strong id="diff">–</strong><span></span></div>
+    <div><strong id="na">–</strong><span></span></div>
+  </div>
+  <div id="caption"></div>
+</div>
+<div class="tools"><button></button><button></button><button></button></div>
+<main></main>
+<div id="empty" hidden></div>
+<footer></footer>
 <script>
+(() => {
 'use strict';
 const engine = /*WEBVIEW*/null;
 const english = /*ENGLISH*/false;
-const tr = (zh,en) => english ? en : zh;
-const show = (id,value) => document.getElementById(id).textContent = value;
-const one = (selector,text) => document.querySelector(selector).textContent = text;
-const unavailable = tr('不可用','Unavailable');
-const disabled = tr('禁用或不可用','Disabled or unavailable');
-const normal = tr('内核默认','Engine default');
+const deferred = /*DEFER*/false;
+const expected = /*EXPECTED*/{};
+const d = expected.device || {};
+const locale = /*LOCALE*/null;
+const labels = /*LABELS*/{};
+const t = (zh,en) => labels[en] ?? (english ? en : zh);
+const $ = id => document.getElementById(id);
+const text = (tag,value) => {
+  const node = document.createElement(tag);
+  node.textContent = value;
+  return node;
+};
+const unavailable = t('不可用','Unavailable');
+const disabled = t('禁用或不可用','Disabled or unavailable');
+const normal = t('内核默认','Engine default');
+const ok = t('可用','Available');
+const blocked = t('已限制','Restricted');
+const names = {pass:t('一致','Match'),diff:t('不一致','Mismatch'),na:t('无法验证','Unverified'),
+    info:t('实测','Measured'),pending:t('检测中','Checking')};
 const marker = () => [...crypto.getRandomValues(new Uint8Array(6))]
-  .map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase().replace(/^(.{8})/,'$1-');
-document.documentElement.lang = english ? 'en' : 'zh-CN';
-document.title = tr('环境自检','Profile check');
-one('h1',document.title);
-one('p',tr('以下数据由当前页面读取。切换环境后可对比页面特征和存储标记。',
-  'These values come from this page. Compare them across profiles.'));
-one('small',tr('自检在本机运行。不同环境的标记应不同，重开同一环境时应保持不变。测试 Cookie 有效期为 365 天。',
-  'This check runs on your device. Markers should differ across profiles and persist when reopened. The test cookie lasts 365 days.'));
-let index = 0;
-function group(id,title,labels) {
-  document.querySelectorAll('h2')[index++].textContent = title;
-  const dl = document.getElementById(id);
+  .map(v => v.toString(16).padStart(2,'0')).join('').toUpperCase().replace(/^(.{8})/,'$1-');
+document.documentElement.lang = locale || (english ? 'en' : 'zh-CN');
+if (/^(ar|fa|he|ur)(-|$)/.test(document.documentElement.lang)) document.documentElement.dir = 'rtl';
+document.title = t('环境自检','Profile check');
+document.querySelector('h1').textContent = document.title;
+$('engine').textContent = engine || t('当前网页','Current page');
+$('refresh').textContent = '↻  ' + t('重新检测','Recheck');
+document.querySelector('footer').textContent = t(
+  '本页只在本机运行，可重新检测。实测项没有指定目标，不计入一致数。不同环境的两项存储标记应分别不同，重新打开同一环境和版本时应保持不变。测试 Cookie 有效期为 365 天。页面结果无法验证网络出口或所有后台脚本。',
+  'Runs locally. Measured rows have no target and do not count as matches. Both markers should differ across profiles and persist in the same profile and version. Test cookies last 365 days. This page cannot verify network routing or all background scripts.');
+const fields = new Map();
+const sections = [];
+function group(title, labels) {
+  const section = text('section',''), heading = text('h2',title), count = text('span','');
+  heading.append(count);
+  const dl = text('dl','');
+  const entries = [];
   for (const [key,name] of Object.entries(labels)) {
-    const dt = document.createElement('dt'), dd = document.createElement('dd');
-    dt.textContent = name; dd.id = key; dd.textContent = '—'; dl.append(dt, dd);
+    const row = text('div',''), dt = text('dt',name), value = text('dd','—');
+    const note = text('small',''), badge = text('span','');
+    value.id = key;
+    badge.className = 'badge';
+    dt.append(badge);
+    row.append(dt,value,note);
+    dl.append(row);
+    const f = {row,value,note,badge};
+    fields.set(key,f);
+    entries.push(f);
   }
+  section.append(heading,dl);
+  document.querySelector('main').append(section);
+  sections.push({section,entries,count});
 }
-group('identity',tr('浏览器与系统','Browser & system'),{
-  engine:tr('实际内核','Actual engine'),platform:'navigator.platform',agent:'User-Agent'
+group(t('浏览器与设备','Browser & device'),{
+  platform:'navigator.platform',agent:'User-Agent',threads:t('CPU 线程数','CPU threads'),
+  memory:t('设备内存','Device memory'),touch:t('最大触控点','Max touch points'),
+  ratio:t('设备像素比','Pixel ratio'),dnt:'Do Not Track'
 });
-group('region',tr('地区与显示','Region & display'),{
-  language:tr('网页语言','Web language'),timezone:tr('时区','Time zone'),geo:tr('网页定位','Geolocation'),
-  size:tr('屏幕尺寸','Screen size'),viewport:tr('页面视口','Viewport')
+group(t('地区与显示','Region & display'),{
+  language:t('网页语言','Web language'),languages:'navigator.languages',timezone:t('时区','Time zone'),
+  offset:t('当前 UTC 偏移','Current UTC offset'),geo:t('网页定位','Geolocation'),
+  size:t('屏幕尺寸','Screen size'),viewport:t('页面视口','Viewport')
 });
-group('privacy',tr('隐私与图形','Privacy & graphics'),{
-  rtc:'WebRTC',gl:'WebGL',vendor:tr('厂商','Vendor'),renderer:tr('渲染器','Renderer')
+group(t('隐私与图形','Privacy & graphics'),{
+  rtc:'WebRTC',gl:'WebGL',vendor:t('图形厂商','GPU vendor'),renderer:t('渲染器','Renderer'),
+  canvas:t('Canvas 像素与导出','Canvas readback'),audio:'OfflineAudioContext',
+  media:t('媒体设备枚举','Media devices')
 });
-group('persistence',tr('独立存储','Storage'),{cookie:tr('Cookie 标记','Cookie marker'),storage:tr('本地存储标记','Local storage marker')});
+group(t('独立存储','Storage'),{database:'IndexedDB',cookie:t('Cookie 标记','Cookie marker'),storage:t('本地存储标记','Local storage marker')});
+let filter = 0, run = 0;
+const buttons = [...document.querySelectorAll('.tools button')];
+buttons.forEach((b,i) => { b.onclick = () => {filter=i; update(); window.scrollTo(0,0);}; });
+document.querySelectorAll('.counters span').forEach((s,i) => {s.textContent = [names.pass,names.diff,names.na][i]});
+function update() {
+  const counts = {pass:0,diff:0,na:0,info:0,pending:0};
+  let visible = 0;
+  for (const {section,entries,count} of sections) {
+    let n = 0;
+    for (const f of entries) {
+      counts[f.status]++;
+      f.row.hidden = (filter === 1 && !f.target) || (filter === 2 && !['diff','na'].includes(f.status));
+      if (!f.row.hidden) n++;
+    }
+    section.hidden = !n;
+    visible += n;
+    count.textContent = n + t(' 项',' items');
+  }
+  for (const k of ['pass','diff','na']) $(k).textContent = counts[k];
+  const labels = [t('全部','All'),t('有目标','Targets'),t('需检查','Review')];
+  const numbers = [fields.size,[...fields.values()].filter(f=>f.target).length,counts.diff+counts.na];
+  buttons.forEach((b,i) => {b.textContent = labels[i]+' '+numbers[i];b.setAttribute('aria-pressed',String(i===filter));});
+  $('empty').hidden = !!visible;
+  $('empty').textContent = counts.pending ? names.pending : t('当前没有需要检查的项目','Nothing to review');
+  $('caption').textContent = counts.pending ? t('正在读取网页接口…','Reading browser APIs…') :
+    counts.diff || counts.na ? t('选择「需检查」，对照目标值和实测值。','Select Review to compare readings and targets.') :
+    t('已检测的目标均一致。其余项目仅显示实测值。','Checked targets match. Other rows are measurements only.');
+}
+function put(id,value,target,matched) {
+  const f = fields.get(id);
+  f.target = target != null && target !== '';
+  f.status = !f.target ? 'info' : value == null ? 'na' :
+    (matched ?? String(value) === String(target)) ? 'pass' : 'diff';
+  f.value.textContent = value ?? (f.target ? unavailable : t('内核未提供','Not reported'));
+  f.note.hidden = !f.target;
+  f.note.textContent = f.target ? t('目标  ','Target  ') + target : '';
+  f.badge.textContent = names[f.status];
+  f.row.className = 'item '+f.status;
+}
+function pending(id) {
+  const f = fields.get(id);
+  f.status='pending'; f.target=false; f.value.textContent='…'; f.note.hidden=true;
+  f.badge.textContent=names.pending; f.row.className='item pending';
+}
 function read() {
-  show('engine',engine);
-  show('platform',navigator.platform);
-  show('agent',navigator.userAgent);
-  show('language',navigator.language);
-  show('timezone',Intl.DateTimeFormat().resolvedOptions().timeZone);
-  show('size',screen.width+' × '+screen.height+' CSS px');
-  show('viewport',innerWidth+' × '+innerHeight+' CSS px');
-  show('geo',disabled);
-  try {
-    navigator.geolocation.getCurrentPosition(p=>show('geo',p.coords.latitude+', '+p.coords.longitude),
-      ()=>{}, {timeout:1000});
-  } catch {}
+  const token = ++run;
+  fields.forEach((_,id)=>pending(id));
+  function asyncRead(id,task,target,match) {
+    const timeout = new Promise(resolve=>setTimeout(()=>resolve(null),2500));
+    Promise.race([Promise.resolve().then(task),timeout]).catch(()=>null).then(value=>{
+      if (token !== run) return;
+      put(id,value,target,match && match(value)); update();
+    });
+  }
+  put('platform',navigator.platform,expected.navigator);
+  put('agent',navigator.userAgent,expected.agentExact || expected.agentPart,
+      expected.agentPart ? navigator.userAgent.includes(expected.agentPart) : undefined);
+  put('threads',navigator.hardwareConcurrency,d.threads);
+  put('memory',navigator.deviceMemory == null ? null : navigator.deviceMemory+' GB',d.memory && d.memory+' GB');
+  put('touch',navigator.maxTouchPoints,d.touch);
+  put('ratio',window.devicePixelRatio,d.ratio);
+  put('dnt',navigator.doNotTrack ?? t('未设置','Not set'),d.doNotTrack ? '1' : null);
+  put('language',navigator.language,expected.language,navigator.language.toLowerCase()===expected.language?.toLowerCase());
+  put('languages',navigator.languages?.join(', '));
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  let targetZone = expected.zone;
+  try { if (targetZone) targetZone = Intl.DateTimeFormat('en',{timeZone:targetZone}).resolvedOptions().timeZone; } catch {}
+  put('timezone',zone,expected.zone,zone===targetZone);
+  const offset = -new Date().getTimezoneOffset(), pad = n=>String(n).padStart(2,'0');
+  put('offset','UTC'+(offset<0?'-':'+')+pad(Math.floor(Math.abs(offset)/60))+':'+pad(Math.abs(offset)%60));
+  put('size',screen.width+' × '+screen.height+' CSS px',expected.width && expected.width+' × '+expected.height+' CSS px');
+  put('viewport',innerWidth+' × '+innerHeight+' CSS px');
+  const coords = expected.lat != null ? expected.lat+', '+expected.lon : null;
+  asyncRead('geo',()=>new Promise(resolve=>{
+    if (!navigator.geolocation) return resolve(disabled);
+    navigator.geolocation.getCurrentPosition(p=>resolve(p.coords.latitude+', '+p.coords.longitude),
+        e=>resolve(e.code===1?disabled:null), {timeout:1500});
+  }),coords || disabled);
+  const policy = expected.rtc==='OFF' ? disabled : expected.rtc==='RELAY' ? t('仅中继','Relay only') : null;
+  let rtc = disabled;
   try {
     const peer = new RTCPeerConnection({iceServers:[]});
-    show('rtc',peer.getConfiguration().iceTransportPolicy === 'relay' ? tr('仅中继','Relay only') : normal);
-    peer.close();
-  } catch { show('rtc', disabled); }
+    try {rtc=peer.getConfiguration().iceTransportPolicy==='relay' ? t('仅中继','Relay only') : normal;}
+    finally {peer.close();}
+  } catch {}
+  put('rtc',rtc,policy);
+  const glTarget = expected.graphics==='OFF' ? disabled : expected.graphics==='WEBGL1' ? 'WebGL 1' : null;
+  let glLevel = disabled, vendor = null, renderer = null;
   try {
     const canvas = document.createElement('canvas');
-    const gl2 = canvas.getContext('webgl2');
-    const gl = gl2 || canvas.getContext('webgl');
-    if (!gl) throw Error();
-    show('gl',gl2 ? 'WebGL 2' : 'WebGL 1');
-    const info = gl.getExtension('WEBGL_debug_renderer_info');
-    show('vendor',gl.getParameter(info?.UNMASKED_VENDOR_WEBGL ?? gl.VENDOR));
-    show('renderer',gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-  } catch { show('gl',disabled); show('vendor','—'); show('renderer','—'); }
+    const gl2 = canvas.getContext('webgl2'), gl = gl2 || canvas.getContext('webgl');
+    if (gl) {
+      glLevel = gl2 ? 'WebGL 2' : 'WebGL 1';
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      vendor = gl.getParameter(info?.UNMASKED_VENDOR_WEBGL ?? gl.VENDOR);
+      renderer = gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    }
+  } catch {}
+  put('gl',glLevel,glTarget);
+  put('vendor',vendor || (glTarget===disabled ? '—' : null),expected.vendor);
+  put('renderer',renderer || (glTarget===disabled ? '—' : null),expected.renderer);
+  let canvasResult = null;
+  try {
+    const c=document.createElement('canvas'); c.width=c.height=2;
+    const ctx=c.getContext('2d');ctx.fillRect(0,0,1,1);
+    if(ctx.getImageData(0,0,1,1).data[3] && c.toDataURL().startsWith('data:image')) canvasResult=ok;
+  } catch (e) {if(e.name==='SecurityError') canvasResult=blocked;}
+  put('canvas',canvasResult,d.blockCanvasRead?blocked:null);
+  put('audio',window.OfflineAudioContext || window.webkitOfflineAudioContext ? ok : disabled,d.blockOfflineAudio ? disabled : null);
+  asyncRead('media',async()=>{
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return ['videoinput','audioinput','audiooutput'].map(type=>devices.filter(it=>it.kind===type).length).join(' / ') +
+      t('（摄像头 / 麦克风 / 输出）',' (video / mic / output)');
+  },d.hideMedia ? '0 / 0 / 0' : null, value=>value?.startsWith('0 / 0 / 0 '));
+  try {
+    const readCookie = () => document.cookie.split('; ').find(s => s.startsWith('ms_check='))?.slice(9);
+    if (!readCookie()) document.cookie = 'ms_check=' + marker() + '; Max-Age=31536000; Path=/; SameSite=Strict' +
+      (location.protocol === 'https:' ? '; Secure' : '');
+    const value = readCookie();
+    put('cookie',value || null,ok,!!value);
+  } catch { put('cookie',null,ok); }
+  const localTarget = d.blockLocal ? blocked : ok;
+  try {
+    if (!d.blockLocal && !localStorage.check) localStorage.check = marker();
+    put('storage',localStorage.check || (d.blockLocal ? ok : null),localTarget,!d.blockLocal && !!localStorage.check);
+  } catch (e) { put('storage',e.name==='SecurityError' ? blocked : null,localTarget); }
+  asyncRead('database',()=>new Promise(resolve=>{
+    if (!window.indexedDB) return resolve(disabled);
+    const key = 'ms-probe-'+marker(), request = indexedDB.open(key,1);
+    request.onupgradeneeded = ()=>request.result.createObjectStore('test');
+    request.onerror = ()=>resolve(null);
+    request.onsuccess = ()=>{
+      const db = request.result, tx = db.transaction('test','readwrite'), store=tx.objectStore('test');
+      store.put(1,'v');
+      const readback=store.get('v');
+      const close=()=>{db.close();indexedDB.deleteDatabase(key);};
+      tx.onabort=()=>{close();resolve(null);};
+      tx.oncomplete=()=>{close();resolve(readback.result===1?ok:null);};
+    };
+  }),d.blockDatabase ? disabled : ok);
+  update();
 }
-const readCookie = () => document.cookie.split('; ').find(s => s.startsWith('ms_check='))?.slice(9);
-try {
-  if (!readCookie()) document.cookie = 'ms_check=' + marker() + '; Max-Age=31536000; Path=/; SameSite=Strict' +
-    (location.protocol === 'https:' ? '; Secure' : '');
-  show('cookie',readCookie() || unavailable);
-} catch { show('cookie',unavailable); }
-try {
-  if (!localStorage.check) localStorage.check = marker();
-  show('storage',localStorage.check);
-} catch { show('storage',unavailable); }
-read();
-document.addEventListener('multishell-applied',read,{once:true});
+function check() {
+  clearTimeout(fallback);
+  read();
+}
+let fallback;
+$('refresh').onclick = check;
+if (deferred) {
+  fields.forEach((_,id) => pending(id));
+  update();
+  document.addEventListener('multishell-applied',check,{once:true});
+  // Fast extensions may have applied before this page installed the listener.
+  fallback = setTimeout(check, 650);
+} else read();
+})();
 </script>
 </html>

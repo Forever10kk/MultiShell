@@ -222,7 +222,7 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
                                 return block
                             }
                             override fun shouldInterceptRequest(v: WebView, req: WebResourceRequest) =
-                                WebEngine.checkResponse(context, req, t.english)
+                                WebEngine.checkResponse(context, req, t.english, profile)
 
                             override fun onPageStarted(v: WebView, url: String, icon: Bitmap?) {
                                 if (view !== v) return

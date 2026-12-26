@@ -1,4 +1,4 @@
-# Pack a signed, launcher-free engine component for the in-app installer.
+# Pack a signed, launcher-free engine component for the in-app runtime.
 param(
     [Parameter(Mandatory)][string]$Apk,
     [Parameter(Mandatory)][string]$OutputDirectory
@@ -17,6 +17,7 @@ if ($LASTEXITCODE -or $metadata[0] -notlike "package: name='app.multishell.brows
     $metadata[0] -notlike "*versionName='$version'*" -or ($metadata -match '^launchable-activity:')) {
     throw 'Only MultiShell engine components without a launcher activity can be distributed in the resource catalog.'
 }
+$digest = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 $folder = New-Item -ItemType Directory -Path $OutputDirectory -Force
 $target = Join-Path $folder.FullName "$label.zip"
 # A stored first entry lets the Android client enforce the exact size while streaming.
@@ -30,8 +31,9 @@ try {
         $writer.WriteLine((@{
             component = $label
             hostVersion = $version
-            sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            sha256 = $digest
         } | ConvertTo-Json))
     } finally { $writer.Dispose() }
 } finally { $out.Dispose() }
+Write-Host "$digest  $label.zip"
 Get-Item -LiteralPath $target

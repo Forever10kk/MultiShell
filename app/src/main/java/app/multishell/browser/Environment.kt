@@ -67,7 +67,27 @@ enum class Platform(
 
 enum class Rtc { DEFAULT, RELAY, OFF }
 enum class Graphics { DEFAULT, WEBGL1, OFF, CUSTOM }
-enum class UiLanguage { APP, ZH, EN }
+data class UiLanguage private constructor(val name: String) {
+    companion object {
+        val APP = UiLanguage("APP")
+        val WEB = UiLanguage("WEB")
+        val ZH = UiLanguage("zh-CN")
+        val EN = UiLanguage("en-US")
+        fun read(tag: String) = when (tag) {
+            "ZH" -> ZH
+            "EN" -> EN
+            "WEB" -> WEB
+            "APP", "" -> APP
+            else -> if (Environment.validLanguage(tag)) UiLanguage(Locale.forLanguageTag(tag).toLanguageTag()) else APP
+        }
+    }
+
+    fun resolve(web: String, app: String) = when (this) {
+        APP -> app
+        WEB -> web.ifBlank { app }
+        else -> name
+    }
+}
 
 data class ScreenSize(val width: Int, val height: Int) {
     val label get() = "$width × $height"
@@ -90,15 +110,17 @@ data class Environment(
     val renderer: String = "",
     val zone: String = "",
     val language: String = "",
-    val ui: UiLanguage = UiLanguage.APP,
+    val ui: UiLanguage = UiLanguage.WEB,
     val size: ScreenSize? = null,
-    val location: Location? = null
+    val location: Location? = null,
+    val device: DeviceSettings = DeviceSettings()
 ) {
     val requiresScript get() = platform != Platform.DEVICE || rtc != Rtc.DEFAULT ||
         graphics != Graphics.DEFAULT || zone.isNotEmpty() || language.isNotEmpty() ||
-        size != null || location != null
+        size != null || location != null || device != DeviceSettings()
 
     fun validate(): String? = when {
+        !device.valid() -> "请选择有效的硬件参数"
         size?.valid() == false -> "分辨率宽高需在 280 到 2560 之间，总像素不超过 4096000"
         location?.valid() == false -> "纬度范围为 −90 到 90，经度范围为 −180 到 180"
         zone.isNotEmpty() && zone !in zones -> "请选择有效时区"
@@ -126,6 +148,7 @@ data class Environment(
         .put("vendor", vendor).put("renderer", renderer)
         .put("zone", zone).put("language", language).put("ui", ui.name)
         .put("width", size?.width).put("height", size?.height)
+        .put("device", device.toJson())
         .put("lat", location?.latitude).put("lon", location?.longitude)
 
     companion object {
@@ -138,13 +161,14 @@ data class Environment(
             if (json == null) return Environment()
             return with(json) {
                 Environment(
+                    device = DeviceSettings.read(optJSONObject("device")),
                     channel = setting("channel", Channel.SYSTEM),
                     platform = setting("platform", Platform.DEVICE),
                     rtc = setting("rtc", Rtc.DEFAULT),
                     graphics = setting("graphics", Graphics.DEFAULT),
                     vendor = optString("vendor"), renderer = optString("renderer"),
                     zone = optString("zone"), language = optString("language"),
-                    ui = setting("ui", UiLanguage.APP),
+                    ui = UiLanguage.read(optString("ui", "WEB")),
                     size = if (has("width")) ScreenSize(getInt("width"), getInt("height")) else null,
                     location = if (has("lat")) Location(getDouble("lat"), getDouble("lon")) else null
                 )

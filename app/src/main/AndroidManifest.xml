@@ -1,27 +1,14 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:tools="http://schemas.android.com/tools"
+    xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <permission android:name="${applicationId}.OPEN_ENGINE" android:protectionLevel="signature" />
     <uses-permission android:name="${applicationId}.OPEN_ENGINE" />
-    <queries>
-        <package android:name="app.multishell.browser.engine.g162" />
-        <package android:name="app.multishell.browser.engine.g161" />
-        <package android:name="app.multishell.browser.engine.c158108" />
-        <package android:name="app.multishell.browser.engine.c15818" />
-        <package android:name="app.multishell.browser.engine.c15696" />
-        <package android:name="app.multishell.browser.engine.c15498" />
-        <package android:name="app.multishell.browser.engine.c15282" />
-        <package android:name="app.multishell.browser.engine.g160" />
-        <package android:name="app.multishell.browser.engine.g159" />
-        <package android:name="app.multishell.browser.engine.g158" />
-        <package android:name="app.multishell.browser.engine.g157" />
-        <package android:name="app.multishell.browser.engine.g156" />
-        <package android:name="app.multishell.browser.engine.g155" />
-        <package android:name="app.multishell.browser.engine.g154" />
-        <package android:name="app.multishell.browser.engine.g153" />
-        <package android:name="app.multishell.browser.engine.g152" />
-    </queries>
     <application
+        android:name="app.multishell.host.ShellApplication"
+        android:appComponentFactory="app.multishell.host.EngineFactory"
+        tools:replace="android:appComponentFactory"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
@@ -29,13 +16,86 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.engines"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/engine_paths" />
-        </provider>
+        <activity android:name=".EngineActivity" android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:icon="@android:drawable/ic_menu_view" android:process="${applicationId}.runtime"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:exported="false" tools:ignore="MissingClass" />
+        <meta-data android:name="com.google.android.gms.version" android:value="12451000" />
+        <!-- Renderer services retain Android isolated UIDs. These names are selected by the SDK version. -->
+        <meta-data android:name="org.chromium.content.browser.NUM_SANDBOXED_SERVICES" android:value="8" />
+        <meta-data android:name="org.chromium.content.browser.NUM_PRIVILEGED_SERVICES" android:value="3" />
+        <meta-data android:name="org.chromium.content.browser.SANDBOXED_SERVICES_NAME" android:value="com.cefrium.ChildServices$Sandboxed" />
+        <meta-data android:name="org.chromium.content.browser.PRIVILEGED_SERVICES_NAME" android:value="com.cefrium.ChildServices$Privileged" />
+        <service android:name="com.cefrium.ChildServices$Sandboxed0" android:process=":sandboxed_process0" android:isolatedProcess="true" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="com.cefrium.ChildServices$Sandboxed1" android:process=":sandboxed_process1" android:isolatedProcess="true" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="com.cefrium.ChildServices$Sandboxed2" android:process=":sandboxed_process2" android:isolatedProcess="true" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="com.cefrium.ChildServices$Sandboxed3" android:process=":sandboxed_process3" android:isolatedProcess="true" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="com.cefrium.ChildServices$Sandboxed4" android:process=":sandboxed_process4" android:isolatedProcess="true" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="com.cefrium.ChildServices$Sandboxed5" android:process=":sandboxed_process5" android:isolatedProcess="true" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="com.cefrium.ChildServices$Sandboxed6" android:process=":sandboxed_process6" android:isolatedProcess="true" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="com.cefrium.ChildServices$Sandboxed7" android:process=":sandboxed_process7" android:isolatedProcess="true" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="com.cefrium.ChildServices$Privileged0" android:process=":privileged_process0" android:isolatedProcess="false" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="com.cefrium.ChildServices$Privileged1" android:process=":privileged_process1" android:isolatedProcess="false" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="com.cefrium.ChildServices$Privileged2" android:process=":privileged_process2" android:isolatedProcess="false" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.chromium.content.app.SandboxedProcessService0" android:process=":sandboxed_process0" android:isolatedProcess="true" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.chromium.content.app.SandboxedProcessService1" android:process=":sandboxed_process1" android:isolatedProcess="true" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.chromium.content.app.SandboxedProcessService2" android:process=":sandboxed_process2" android:isolatedProcess="true" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.chromium.content.app.SandboxedProcessService3" android:process=":sandboxed_process3" android:isolatedProcess="true" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.chromium.content.app.SandboxedProcessService4" android:process=":sandboxed_process4" android:isolatedProcess="true" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.chromium.content.app.SandboxedProcessService5" android:process=":sandboxed_process5" android:isolatedProcess="true" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.chromium.content.app.SandboxedProcessService6" android:process=":sandboxed_process6" android:isolatedProcess="true" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.chromium.content.app.SandboxedProcessService7" android:process=":sandboxed_process7" android:isolatedProcess="true" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.chromium.content.app.PrivilegedProcessService0" android:process=":privileged_process0" android:isolatedProcess="false" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.chromium.content.app.PrivilegedProcessService1" android:process=":privileged_process1" android:isolatedProcess="false" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.chromium.content.app.PrivilegedProcessService2" android:process=":privileged_process2" android:isolatedProcess="false" android:exported="false" tools:ignore="MissingClass" />
+        <!-- GeckoView's standard child services are provided by the signed engine at runtime. -->
+        <service android:name="org.mozilla.gecko.crashhelper.CrashHelper" android:process=":crashhelper_disable_art_image_" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.media.MediaManager" android:process=":media" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$gmplugin" android:process=":gmplugin_disable_art_image_" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$gpu" android:process=":gpu_disable_art_image_" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$rdd" android:process=":rdd_disable_art_image_" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$utility" android:process=":utility_disable_art_image_" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$ipdlunittest" android:process=":ipdlunittest_disable_art_image_" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab0" android:process=":sandboxed_tab_disable_art_image_0" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab1" android:process=":sandboxed_tab_disable_art_image_1" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab2" android:process=":sandboxed_tab_disable_art_image_2" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab3" android:process=":sandboxed_tab_disable_art_image_3" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab4" android:process=":sandboxed_tab_disable_art_image_4" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab5" android:process=":sandboxed_tab_disable_art_image_5" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab6" android:process=":sandboxed_tab_disable_art_image_6" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab7" android:process=":sandboxed_tab_disable_art_image_7" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab8" android:process=":sandboxed_tab_disable_art_image_8" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab9" android:process=":sandboxed_tab_disable_art_image_9" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab10" android:process=":sandboxed_tab_disable_art_image_10" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab11" android:process=":sandboxed_tab_disable_art_image_11" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab12" android:process=":sandboxed_tab_disable_art_image_12" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab13" android:process=":sandboxed_tab_disable_art_image_13" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab14" android:process=":sandboxed_tab_disable_art_image_14" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab15" android:process=":sandboxed_tab_disable_art_image_15" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab16" android:process=":sandboxed_tab_disable_art_image_16" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab17" android:process=":sandboxed_tab_disable_art_image_17" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab18" android:process=":sandboxed_tab_disable_art_image_18" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab19" android:process=":sandboxed_tab_disable_art_image_19" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab20" android:process=":sandboxed_tab_disable_art_image_20" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab21" android:process=":sandboxed_tab_disable_art_image_21" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab22" android:process=":sandboxed_tab_disable_art_image_22" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab23" android:process=":sandboxed_tab_disable_art_image_23" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab24" android:process=":sandboxed_tab_disable_art_image_24" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab25" android:process=":sandboxed_tab_disable_art_image_25" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab26" android:process=":sandboxed_tab_disable_art_image_26" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab27" android:process=":sandboxed_tab_disable_art_image_27" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab28" android:process=":sandboxed_tab_disable_art_image_28" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab29" android:process=":sandboxed_tab_disable_art_image_29" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab30" android:process=":sandboxed_tab_disable_art_image_30" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab31" android:process=":sandboxed_tab_disable_art_image_31" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab32" android:process=":sandboxed_tab_disable_art_image_32" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab33" android:process=":sandboxed_tab_disable_art_image_33" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab34" android:process=":sandboxed_tab_disable_art_image_34" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab35" android:process=":sandboxed_tab_disable_art_image_35" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab36" android:process=":sandboxed_tab_disable_art_image_36" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab37" android:process=":sandboxed_tab_disable_art_image_37" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab38" android:process=":sandboxed_tab_disable_art_image_38" android:exported="false" tools:ignore="MissingClass" />
+        <service android:name="org.mozilla.gecko.process.GeckoChildProcessServices$tab39" android:process=":sandboxed_tab_disable_art_image_39" android:exported="false" tools:ignore="MissingClass" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"

@@ -3,6 +3,34 @@
   'use strict';
   const getter = (object, name, value) =>
     Object.defineProperty(object, name, {configurable: true, get: () => value});
+  const d = config.device || {};
+  const deny = () => { throw new DOMException('Disabled for this profile', 'SecurityError'); };
+  const replace = (obj, key, fn) => {
+    if (obj && typeof obj[key] === 'function') {
+      Object.defineProperty(obj, key, {value: fn, writable: true, configurable: true});
+    }
+  };
+  if (d.threads != null) getter(navigator, 'hardwareConcurrency', d.threads);
+  if (d.memory != null) getter(navigator, 'deviceMemory', d.memory);
+  if (d.touch != null) getter(navigator, 'maxTouchPoints', d.touch);
+  if (d.ratio != null) getter(window, 'devicePixelRatio', d.ratio);
+  if (d.doNotTrack) getter(navigator, 'doNotTrack', '1');
+  if (d.hideMedia) replace(navigator.mediaDevices, 'enumerateDevices', async () => []);
+  if (d.blockLocal) Object.defineProperty(window, 'localStorage', {configurable: true, get: deny});
+  if (d.blockDatabase) getter(window, 'indexedDB', undefined);
+  if (d.blockCanvasRead) {
+    const html = window.HTMLCanvasElement?.prototype;
+    replace(html, 'toDataURL', deny);
+    replace(html, 'toBlob', deny);
+    replace(window.CanvasRenderingContext2D?.prototype, 'getImageData', deny);
+    replace(window.OffscreenCanvasRenderingContext2D?.prototype, 'getImageData', deny);
+    replace(window.OffscreenCanvas?.prototype, 'convertToBlob', async () => deny());
+  }
+  if (d.blockOfflineAudio) {
+    for (const key of ['OfflineAudioContext', 'webkitOfflineAudioContext']) {
+      if (key in window) getter(window, key, undefined);
+    }
+  }
   if (config.navigator) getter(navigator, 'platform', config.navigator);
   if (config.language) {
     const tag = Intl.getCanonicalLocales(config.language)[0];

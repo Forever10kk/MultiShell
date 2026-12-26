@@ -2,7 +2,10 @@ package app.multishell.browser
 
 import androidx.core.content.edit
 import android.os.Bundle
-import android.content.Intent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -71,7 +74,14 @@ private fun MultiShell(initial: Library, supported: Boolean, store: ProfileStore
     val t = LocalWords.current
     val context = androidx.compose.ui.platform.LocalContext.current
     var engines by remember { mutableStateOf<Channel?>(null) }
+    var pending by remember { mutableStateOf<Session?>(null) }
+    val cleanup = rememberCoroutineScope()
+    LaunchedEffect(Unit) { launch(Dispatchers.IO) { EngineStorage.cleanUp(context) } }
+    var preparing by remember { mutableStateOf(false) }
     val launchPack = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_FIRST_USER) {
+            message(t("内核已切换，请重新打开环境。", "Engine changed. Reopen the profile."))
+        }
         if (result.resultCode == Activity.RESULT_OK) {
             val changed = runCatching { Profile.fromJson(JSONObject(result.data?.getStringExtra("updated") ?: "")) }.getOrNull()
             if (changed != null) library.profiles.find { it.id == changed.id }?.let {
@@ -79,46 +89,81 @@ private fun MultiShell(initial: Library, supported: Boolean, store: ProfileStore
             }
         }
     }
+    fun openProfile(profile: Profile, inspect: Boolean) {
+        if (preparing) return
+        val channel = profile.env.channel
+        if (inspect && !profile.javaScript) {
+            message(t("请在「隐私图形」开启 JavaScript 后自检。", "Enable JavaScript in Privacy to run checks."))
+            return
+        }
+        if (!EnginePackage(channel).installed(context)) {
+            pending = Session(profile.id, inspect)
+            engines = channel
+            return
+        }
+        if (channel == Channel.SYSTEM && profile.javaScript && profile.env.requiresScript && !WebEngine.canScript()) {
+            message(t("当前内核不支持页面模拟，请更新 WebView。", "Update WebView for page simulations."))
+            return
+        }
+        update(library.copy(recent = profile.id))
+        if (channel == Channel.SYSTEM) {
+            session = Session(profile.id, inspect)
+            return
+        }
+        preparing = true
+        cleanup.launch {
+            try {
+                val intent = withContext(Dispatchers.IO) {
+                    val json = SessionResources.forAdapter(profile)
+                    require(json.length < 180000)
+                    EngineStorage(context, channel).intent(context, profile)
+                        .putExtra("profile", json)
+                        .putExtra("english", t.localized(profile.env).english)
+                        .putExtra("localizedUI", t.localized(profile.env).needsHost)
+                        .putExtra("inspect", inspect)
+                }
+                launchPack.launch(intent)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message(if (e is EngineStorage.VersionInUse)
+                    t("该版本已绑定其他环境，请选择另一版本。", "Already bound to another profile. Select another version.")
+                else t("无法打开内核，请检查可用空间、内核状态和书签数量。", "Check available space, engine status and bookmark count."))
+            } finally { preparing = false }
+        }
+    }
+
     val active = session
     if (active != null) {
         val profile = library.profiles.first { it.id == active.id }
-        CompositionLocalProvider(LocalWords provides t.localized(profile.env.ui)) {
+        CompositionLocalProvider(LocalWords provides t.localized(profile.env)) {
             Browser(profile, active.check, save = { update(library.save(it)) }, leave = { session = null })
         }
         return
     }
     Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
         val editing = editor
-        if (engines != null) {
-            Engines(engines!!) { engines = null }
+        if (preparing) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center))
+        } else if (engines != null) {
+            val request = pending
+            val waiting = library.profiles.find { it.id == request?.id }
+            if (request != null && waiting != null) {
+                Engines(engines!!, onUse = { selected ->
+                    val configured = waiting.copy(env = waiting.env.copy(channel = selected))
+                    if (configured != waiting) update(library.save(configured))
+                    openProfile(configured, request.check)
+                }, resumeCheck = request.check) { pending = null; engines = null }
+            } else Engines(engines!!) { engines = null }
         } else if (editing != null) {
-            Editor(editing, library, close = { editor = null }) {
-                update(library.save(it))
+            Editor(editing, library, close = { editor = null }) { profile, inspect ->
+                update(library.save(profile))
                 editor = null
+                if (inspect) openProfile(profile, true)
             }
         } else {
             Dashboard(library, supported, toggleLanguage, { engines = Channel.C158 },
-                launch = { profile, inspect ->
-                    val system = profile.env.channel == Channel.SYSTEM
-                    if (!EnginePackage(profile.env.channel).installed(context)) {
-                        engines = profile.env.channel
-                    } else if (system && profile.javaScript && profile.env.requiresScript && !WebEngine.canScript()) {
-                        message(t("当前内核不支持页面模拟，请更新 WebView。", "Update WebView for page simulations."))
-                    } else {
-                        update(library.copy(recent = profile.id))
-                        if (system) session = Session(profile.id, inspect)
-                        else {
-                            val json = profile.toJson().toString()
-                            runCatching {
-                                require(json.length < 180000)
-                                launchPack.launch(Intent().setClassName(profile.env.channel.packageName, "app.multishell.browser.EngineActivity")
-                                    .putExtra("profile", json)
-                                    .putExtra("english", t.english)
-                                    .putExtra("inspect", inspect))
-                            }.onFailure { message(t("无法打开此内核，请确认安装状态及书签数量。", "Check engine installation and bookmark count.")) }
-                        }
-                    }
-                },
+                launch = ::openProfile,
                 edit = { editor = it },
                 remove = { profile, reset ->
                     if (reset) {
@@ -126,10 +171,9 @@ private fun MultiShell(initial: Library, supported: Boolean, store: ProfileStore
                         update(Library(library.profiles.map { if (it.id == profile.id) fresh else it },
                             if (library.recent == profile.id) fresh.id else library.recent))
                     } else update(library.remove(profile.id))
-                    Channel.entries.filter { it != Channel.SYSTEM && EnginePackage(it).installed(context) }.forEach { channel ->
-                        context.sendBroadcast(Intent().setClassName(channel.packageName, "app.multishell.browser.ClearReceiver")
-                            .putExtra("storage", profile.storageName), "app.multishell.browser.OPEN_ENGINE")
-                    }
+                    runCatching { EngineStorage.clear(context, profile.storageName) }
+                        .onFailure { message(t("部分旧数据未能清理。", "Some previous data could not be removed.")) }
+                    cleanup.launch(Dispatchers.IO) { EngineStorage.cleanUp(context) }
                     if (supported && !WebEngine.remove(profile.storageName)) {
                         message(t("旧环境已停用，下次启动时重试清理。", "The old profile is disabled. Cleanup will retry at startup."))
                     }

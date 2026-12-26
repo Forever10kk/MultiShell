@@ -67,13 +67,18 @@ object WebEngine {
                     .setPlatform(platform.title).setPlatformVersion(platform.version)
                     .setMobile(platform.mobile).setBitness(64)
                     .setArchitecture(if (platform.mobile) "arm" else "x86")
-                    .setModel(if (platform == Platform.IOS) "iPhone" else "")
+                    .setModel(when (profile.mode) {
+                        AgentMode.IPAD -> "iPad"
+                        AgentMode.PIXEL -> "Pixel 9"
+                        AgentMode.GALAXY -> "SM-S921B"
+                        else -> if (platform == Platform.IOS) "iPhone" else ""
+                    })
                 WebSettingsCompat.setUserAgentMetadata(web.settings, metadata.build())
             }
             if (profile.javaScript && config.requiresScript) {
                 if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                     val script = context.assets.open("environment.js").bufferedReader().use { it.readText() }
-                    val options = config.scriptSettings()
+                    val options = profile.scriptOptions().toString()
                     WebViewCompat.addDocumentStartJavaScript(web, script + "(" + options + ");", setOf("*"))
                 } else {
                     error("Document start scripts are unavailable")
@@ -113,14 +118,18 @@ object WebEngine {
     }
 
     // This reserved origin is served in-process. Never send the check identifiers to a server.
-    fun checkResponse(context: Context, request: WebResourceRequest, english: Boolean = false): WebResourceResponse? {
+    fun checkResponse(context: Context, request: WebResourceRequest, english: Boolean = false,
+                      profile: Profile? = null): WebResourceResponse? {
         if (request.url.host != Address.CHECK_HOST) return null
         val provider = provider()
         val version = org.json.JSONObject.quote(
             (provider?.packageName ?: "WebView") + " · " + (provider?.versionName ?: "?"))
-        val page = context.assets.open("check.html").bufferedReader().use { it.readText() }
+        val app = Words(english)
+        val words = profile?.let { app.localized(it.env) } ?: app
+        val page = BrowserText.page(context.assets.open("check.html").bufferedReader().use { it.readText() }, words.tag)
             .replace("/*WEBVIEW*/null", version)
-            .replace("/*ENGLISH*/false", english.toString())
+            .replace("/*ENGLISH*/false", words.english.toString())
+            .replace("/*EXPECTED*/{}", profile?.checkOptions() ?: "{}")
         return WebResourceResponse(
             "text/html", "UTF-8", 200, "OK", mapOf(
                 "Cache-Control" to "no-store",

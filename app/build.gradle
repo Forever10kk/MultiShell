@@ -40,8 +40,8 @@ android {
         applicationId 'app.multishell.browser'
         minSdk 35
         targetSdk 36
-        versionCode = original ? 3 : 4
-        versionName = original ? '0.3.0' : '0.4.0'
+        versionCode = !pack ? 7 : original ? 3 : 4
+        versionName = !pack ? '0.7.0' : original ? '0.3.0' : '0.4.0'
         buildConfigField 'String', 'ENGINE', '"' + engine + '"'
         if (pack) {
             applicationIdSuffix ".engine.$engine"
@@ -60,6 +60,17 @@ android {
         }
     }
     sourceSets.main.kotlin.srcDir(withGecko ? 'src/extended/java' : legacyCef ? 'src/legacy/java' : withCef ? 'src/chromium/java' : 'src/standard/java')
+    if (withGecko || !pack) sourceSets.main.kotlin.srcDir('src/geckoAdapter/java')
+    if (!pack) {
+        sourceSets.main.kotlin.srcDir('src/pack/java')
+        buildTypes.release.proguardFiles 'adapter-rules.pro'
+        sourceSets.main.assets.srcDir('src/standard/assets')
+        ndkVersion '28.2.13676358'
+        defaultConfig.ndk.abiFilters.addAll(['arm64-v8a','x86_64'])
+        externalNativeBuild.ndkBuild.path = file('src/standard/cpp/Android.mk')
+        packaging.jniLibs.excludes += '**/libcef.so'
+        packaging.jniLibs.useLegacyPackaging = true
+    }
     if (pack) {
         sourceSets.main.kotlin.srcDir('src/pack/java')
         sourceSets.main.manifest.srcFile('src/pack/AndroidManifest.xml')
@@ -104,6 +115,26 @@ kotlin {
     compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 }
 }
 
+// Expose only the Java API to the compiler. No SDK binaries enter the base APK.
+if (!pack) {
+    def api = configurations.create('geckoApi') { transitive = false }
+    dependencies.add('geckoApi', "org.mozilla.geckoview:geckoview:${geckos.g152}@aar")
+    def jar = layout.buildDirectory.file("api/gecko-classes.jar")
+    def extract = tasks.register("extractGeckoApi") {
+        inputs.files(api)
+        outputs.file(jar)
+        doLast {
+            def dest = jar.get().asFile
+            dest.parentFile.mkdirs()
+            new java.util.zip.ZipFile(api.singleFile).withCloseable { archive ->
+                archive.getInputStream(archive.getEntry('classes.jar')).withCloseable { stream ->
+                    dest.withOutputStream { it << stream }
+                }
+            }
+        }
+    }
+    dependencies.add('compileOnly', files(jar).builtBy(extract))
+}
 dependencies {
     def composeBom = platform('androidx.compose:compose-bom:2025.08.01')
     implementation composeBom

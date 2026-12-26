@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile) -> Unit) {
+fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile, Boolean) -> Unit) {
     val t = LocalWords.current
     var manager by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
@@ -32,8 +32,10 @@ fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile
     val existing = library.profiles.any { it.id == initial.id }
     val focus = LocalFocusManager.current
     val leave = { if (draft == initial) close() else discard = true }
+    var summary by remember { mutableStateOf(false) }
+    if (summary) ProfileSummary(draft) { summary = false }
     if (manager) {
-        Engines(env.channel) { manager = false }
+        Engines(env.channel, onUse = { update(env.copy(channel = it)) }) { manager = false }
         return
     }
     BackHandler { leave() }
@@ -41,16 +43,21 @@ fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Action(t("返回", "Back"), Glyph.LEFT, onClick = leave)
             Spacer(Modifier.width(4.dp))
-            Headline(if (existing) t("编辑环境", "Edit profile") else t("新建环境", "New profile"))
+            Headline(if (existing) t("编辑环境", "Edit profile") else t("新建环境", "New profile"), Modifier.weight(1f))
+            TextButton({ summary = true }) {
+                Mark(Glyph.STACK, Accent, 17)
+                Spacer(Modifier.width(6.dp))
+                Text(t("特征摘要", "Summary"))
+            }
         }
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 14.dp)
             .background(Color(0xFFE8EAF3), RoundedCornerShape(15.dp)).padding(4.dp)) {
-            listOf(t("基本设置", "General"), t("地区与显示", "Region"), t("隐私与图形", "Privacy"))
+            listOf(t("基本设置", "General"), t("设备特征", "Device"), t("地区显示", "Region"), t("隐私图形", "Privacy"))
                 .forEachIndexed { i, title ->
                     Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                         .background(if (tab == i) White else Color.Transparent)
                         .selectable(tab == i, onClick = { focus.clearFocus(); tab = i })
-                        .heightIn(min = 46.dp), contentAlignment = Alignment.Center) {
+                        .heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
                         Text(title, color = if (tab == i) Accent else Quiet,
                             fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
@@ -128,6 +135,8 @@ fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile
                         "Presets adjust web identifiers and layout. The device still runs Android."))
                 }
             } else if (tab == 1) {
+                DeviceEditor(draft) { draft = it }
+            } else if (tab == 2) {
                 Group(t("地区与显示", "Region & display")) { RegionChoices(env, ::update) }
                 Group(t("语言设置", "Languages")) {
                     Note(t("网页语言用于网页脚本和从地址栏发起的请求。界面语言只改变此环境的浏览器控件及自检页。首页右上角可以切换应用语言。",
@@ -150,21 +159,39 @@ fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile
                             Graphics.DEFAULT -> t("内核默认", "Default")
                             Graphics.WEBGL1 -> t("仅 WebGL 1", "WebGL 1 only")
                             Graphics.OFF -> t("禁用", "Disabled")
-                            Graphics.CUSTOM -> t("自定义标识", "Custom labels")
+                            Graphics.CUSTOM -> t("选择厂商和渲染器", "Choose GPU")
                         }
-                    }) { update(env.copy(graphics = it)) }
+                    }) { update(if (it == Graphics.CUSTOM) GpuCatalog.enable(env) else env.copy(graphics = it)) }
                     if (env.graphics == Graphics.CUSTOM) {
-                        Field(env.vendor, t("厂商", "Vendor"), "WebGL vendor", KeyboardType.Text) {
-                            update(env.copy(vendor = it))
+                        val options = GpuCatalog.models[env.vendor].orEmpty()
+                        val legacy = env.renderer !in options
+                        HorizontalDivider()
+                        Choice(t("厂商", "Vendor"), env.vendor, GpuCatalog.models.keys.toList(), { it }) {
+                            update(GpuCatalog.select(env, it))
                         }
-                        Field(env.renderer, t("渲染器", "Renderer"), "WebGL renderer", KeyboardType.Text) {
-                            update(env.copy(renderer = it))
-                        }
+                        HorizontalDivider()
+                        if (options.isNotEmpty()) {
+                            Choice(t("渲染器", "Renderer"), env.renderer, options, { it }) {
+                                update(GpuCatalog.select(env, env.vendor, it))
+                            }
+                        } else Note(t("渲染器", "Renderer") + " · " + env.renderer)
+                        if (legacy) Note(t("保留了旧版自定义值。选择列表中的厂商或型号即可替换。",
+                            "Saved custom labels are preserved until you choose a new vendor or model."))
                         Note(t("只修改网页读取的厂商及渲染器文本，绘图仍使用实际 GPU。",
                             "Changes the reported vendor and renderer only. Drawing still uses your GPU."))
                     }
                     Note(t("这些选项作用于页面脚本，无法限制所有后台线程或网络连接。",
                         "These settings apply to page scripts. They cannot control all workers or network traffic."))
+                }
+                Group(t("网站存储", "Site storage")) {
+                    Toggle("Local Storage", t("持久保存网站偏好", "Remember site preferences"), !env.device.blockLocal) {
+                        update(env.copy(device = env.device.copy(blockLocal = !it)))
+                    }
+                    HorizontalDivider()
+                    Toggle("IndexedDB", t("允许网站使用本地数据库", "Allow database access"), !env.device.blockDatabase) {
+                        update(env.copy(device = env.device.copy(blockDatabase = !it)))
+                    }
+                    Note(t("关闭后限制页面脚本访问，不删除已有数据，部分网站可能无法保持登录。", "Disabling access keeps existing data but may affect logins."), env.device.blockLocal || env.device.blockDatabase)
                 }
                 Group(t("网站权限", "Site permissions")) {
                     Toggle("JavaScript", t("多数网站需要运行脚本", "Required by most sites"), draft.javaScript) {
@@ -178,11 +205,11 @@ fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile
                     }
                 }
             }
-            if (!draft.javaScript && env.requiresScript) Note(t("JavaScript 已关闭。页面脚本模拟和自检将暂停。",
+            if (!draft.javaScript) Note(t("JavaScript 已关闭。页面脚本模拟和自检将暂停。",
                 "JavaScript is off. Page simulations and checks are inactive."), true)
             Spacer(Modifier.height(2.dp))
         }
-        Column(Modifier.padding(18.dp)) {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
             val problem = library.validate(draft)
             if (warn && problem != null) Text(if (t.english) when {
                 draft.name.isBlank() -> "Please enter a profile name."
@@ -192,11 +219,25 @@ fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile
                 else -> "This profile name is already in use."
             } else problem, color = Danger, fontSize = 14.sp,
                 modifier = Modifier.padding(bottom = 8.dp))
-            Primary(if (existing) t("保存更改", "Save changes") else t("创建环境", "Create profile"), Glyph.CHECK) {
+            fun finish(inspect: Boolean) {
                 focus.clearFocus()
                 warn = true
                 if (problem == null) save(draft.copy(name = draft.name.trim(),
-                    home = Address.site(draft.home).orEmpty(), customAgent = draft.customAgent.trim()))
+                    home = Address.site(draft.home).orEmpty(), customAgent = draft.customAgent.trim()), inspect)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton({ finish(true) }, enabled = draft.javaScript,
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp), shape = RoundedCornerShape(18.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp)) {
+                    Mark(Glyph.SHIELD, if (draft.javaScript) Accent else Quiet, 19)
+                    Spacer(Modifier.width(5.dp))
+                    Text(t("保存并自检", "Save & check"), fontWeight = FontWeight.Bold)
+                }
+                Button({ finish(false) }, modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                    shape = RoundedCornerShape(18.dp), contentPadding = PaddingValues(horizontal = 6.dp)) {
+                    Text(if (existing) t("保存更改", "Save changes") else t("创建环境", "Create profile"),
+                        fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
@@ -207,7 +248,7 @@ fun Editor(initial: Profile, library: Library, close: () -> Unit, save: (Profile
 }
 
 @Composable
-private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().background(White, RoundedCornerShape(22.dp)).padding(17.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(title, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -225,7 +266,7 @@ private fun Field(value: String, label: String, hint: String, type: KeyboardType
 }
 
 @Composable
-private fun Toggle(name: String, hint: String, enabled: Boolean, change: (Boolean) -> Unit) {
+internal fun Toggle(name: String, hint: String, enabled: Boolean, change: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(name, fontSize = 16.sp, fontWeight = FontWeight.Medium)
