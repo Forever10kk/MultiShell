@@ -85,8 +85,8 @@ document.querySelector('h1').textContent = document.title;
 $('engine').textContent = engine || t('当前网页','Current page');
 $('refresh').textContent = '↻  ' + t('重新检测','Recheck');
 document.querySelector('footer').textContent = t(
-  '三项存储标记应在本次浏览中保持不变。退出环境后再进入，标记应全部更新。读到其他会话的标记时会显示不一致。本页只在本机运行，无法验证网站账号的云端记录。',
-  'The three storage markers should remain stable during a visit and change after exit. A marker from another visit is a mismatch. This local check cannot inspect account history stored by a website.');
+  '同一环境的三项存储标记应在退出并重新进入后保持不变。手动清除网站数据后，标记应全部更新。读到其他环境的标记时会显示不一致。本页只在本机运行，无法验证网站账号的云端记录。',
+  'The three storage markers should remain stable after reopening the same profile and change after clearing site data. A marker from another profile is a mismatch. This local check cannot inspect account history stored by a website.');
 const fields = new Map();
 const sections = [];
 function group(title, labels) {

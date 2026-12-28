@@ -4,19 +4,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LibraryTest {
-    @Test fun reopeningUsesFreshStorageAndOnlyOwnBookmarksCanReturn() {
+    @Test fun reopeningKeepsStorageAndOnlyOwnBookmarksCanReturn() {
         val saved = Profile(name = "A", env = Environment(channel = Channel.C154))
         val other = Profile(name = "B", env = saved.env)
         val library = Library(listOf(saved, other))
         val session = Session(saved.id, true)
         val active = session.open(saved)
-        val reopened = Session(saved.id, false).open(saved)
+        val again = Session(saved.id, false)
+        val reopened = again.open(saved)
         val second = Session(other.id, true).open(other)
-        assertEquals(5, listOf(saved, other, active, reopened, second).map { it.storageName }.distinct().size)
+        assertEquals(saved.storageName, active.storageName)
+        assertEquals(active.storageName, reopened.storageName)
+        assertEquals(other.storageName, second.storageName)
+        assertNotEquals(active.storageName, second.storageName)
+        assertNotEquals(session.visit, again.visit)
         assertEquals(library, session.merge(library, second.toggleBookmark(Address.CHECK)))
-        assertEquals(library, session.merge(library, reopened.toggleBookmark(Address.CHECK)))
+        assertThrows(IllegalArgumentException::class.java) { session.open(other) }
         val updated = session.merge(library, active.copy(name = "Ignored").toggleBookmark(Address.CHECK))
         assertEquals(listOf(saved.toggleBookmark(Address.CHECK), other), updated.profiles)
+        val reset = saved.copy(id = java.util.UUID.randomUUID().toString())
+        assertNotEquals(saved.storageName, reset.storageName)
+        assertEquals(Library(listOf(reset, other)), session.merge(Library(listOf(reset, other)), active))
     }
 
     @Test fun newProfilesUseDifferentModelsAndDoNotChangeAnExplicitCopy() {

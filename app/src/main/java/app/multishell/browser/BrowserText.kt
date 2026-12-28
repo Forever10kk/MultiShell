@@ -15,7 +15,27 @@ object BrowserText {
     }
     fun supports(tag: String) = code(tag).let { it == "zh" || it == "en" || it in translated }
     private val cache = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
-    fun dictionary(code: String): Map<String, String> = cache.computeIfAbsent(code) { translations(it) }
+    fun dictionary(code: String): Map<String, String> = cache.computeIfAbsent(code) { translations(it) + tabTranslations(it) }
+    private fun tabTranslations(code: String): Map<String, String> {
+        val values = when (code) {
+            "ja" -> listOf("タブ", "新しいタブ", "タブを閉じる", "完了")
+            "zh-Hant" -> listOf("分頁", "新增分頁", "關閉分頁", "完成")
+            "ko" -> listOf("탭", "새 탭", "탭 닫기", "완료")
+            "fr" -> listOf("Onglets", "Nouvel onglet", "Fermer l’onglet", "Terminé")
+            "de" -> listOf("Tabs", "Neuer Tab", "Tab schließen", "Fertig")
+            "es" -> listOf("Pestañas", "Nueva pestaña", "Cerrar pestaña", "Listo")
+            "ru" -> listOf("Вкладки", "Новая вкладка", "Закрыть вкладку", "Готово")
+            "pt" -> listOf("Abas", "Nova aba", "Fechar aba", "Concluído")
+            "it" -> listOf("Schede", "Nuova scheda", "Chiudi scheda", "Fine")
+            "ar" -> listOf("علامات التبويب", "علامة تبويب جديدة", "إغلاق علامة التبويب", "تم")
+            "tr" -> listOf("Sekmeler", "Yeni sekme", "Sekmeyi kapat", "Bitti")
+            "vi" -> listOf("Thẻ", "Thẻ mới", "Đóng thẻ", "Xong")
+            "id" -> listOf("Tab", "Tab baru", "Tutup tab", "Selesai")
+            "th" -> listOf("แท็บ", "แท็บใหม่", "ปิดแท็บ", "เสร็จสิ้น")
+            else -> return emptyMap()
+        }
+        return listOf("Tabs", "New tab", "Close tab", "Done").zip(values).toMap()
+    }
     fun page(html: String, tag: String): String {
         val lang = if (supports(tag)) tag else "en"
         val labels = JSONObject(dictionary(code(lang))).toString().replace("<", "\\u003c")
@@ -70,7 +90,7 @@ object BrowserText {
             "Checking" to "確認中",
             "Current page" to "現在のページ",
             "Recheck" to "再チェック",
-            "The three storage markers should remain stable during a visit and change after exit. A marker from another visit is a mismatch. This local check cannot inspect account history stored by a website." to "3つの保存マーカーは同じセッション中は変わらず、終了後に開き直すと更新されます。サイトのアカウント履歴は確認できません。",
+            "The three storage markers should remain stable after reopening the same profile and change after clearing site data. A marker from another profile is a mismatch. This local check cannot inspect account history stored by a website." to "同じ環境を開き直しても3つの保存マーカーは変わらず、サイトデータを消去すると更新されます。別の環境のマーカーは不一致です。サイトのアカウント履歴は確認できません。",
             "Separate profile storage" to "このセッションの保存領域",
             "Marker from another profile" to "別のセッションのマーカー",
             "Browser & device" to "ブラウザと端末",
@@ -153,7 +173,7 @@ object BrowserText {
             "Checking" to "檢查中",
             "Current page" to "目前網頁",
             "Recheck" to "重新檢查",
-            "The three storage markers should remain stable during a visit and change after exit. A marker from another visit is a mismatch. This local check cannot inspect account history stored by a website." to "本次瀏覽期間三項儲存標記應維持不變，退出再開後應全部更新。無法檢查網站帳號的雲端紀錄。",
+            "The three storage markers should remain stable after reopening the same profile and change after clearing site data. A marker from another profile is a mismatch. This local check cannot inspect account history stored by a website." to "同一環境重新開啟後，三項儲存標記應維持不變；清除網站資料後應全部更新。讀到其他環境的標記時會顯示不一致。無法檢查網站帳號的雲端紀錄。",
             "Separate profile storage" to "本次瀏覽的獨立儲存",
             "Marker from another profile" to "讀到其他工作階段的標記",
             "Browser & device" to "瀏覽器與裝置",
@@ -236,7 +256,7 @@ object BrowserText {
             "Checking" to "검사 중",
             "Current page" to "현재 페이지",
             "Recheck" to "다시 검사",
-            "The three storage markers should remain stable during a visit and change after exit. A marker from another visit is a mismatch. This local check cannot inspect account history stored by a website." to "세 가지 저장소 표시는 세션 중에는 유지되고 종료 후 다시 열면 바뀝니다. 사이트 계정의 기록은 확인할 수 없습니다.",
+            "The three storage markers should remain stable after reopening the same profile and change after clearing site data. A marker from another profile is a mismatch. This local check cannot inspect account history stored by a website." to "같은 환경을 다시 열어도 세 저장소 표시는 유지되며 사이트 데이터를 지우면 바뀝니다. 다른 환경의 표시는 불일치입니다. 사이트 계정 기록은 확인할 수 없습니다.",
             "Separate profile storage" to "세션별 저장소",
             "Marker from another profile" to "다른 세션의 표시",
             "Browser & device" to "브라우저와 기기",
@@ -319,7 +339,7 @@ object BrowserText {
             "Checking" to "En cours",
             "Current page" to "Page active",
             "Recheck" to "Revérifier",
-            "The three storage markers should remain stable during a visit and change after exit. A marker from another visit is a mismatch. This local check cannot inspect account history stored by a website." to "Les trois marqueurs restent stables pendant la session et changent après sa fermeture. L’historique du compte sur le site reste inaccessible.",
+            "The three storage markers should remain stable after reopening the same profile and change after clearing site data. A marker from another profile is a mismatch. This local check cannot inspect account history stored by a website." to "Les trois marqueurs restent identiques à la réouverture du même profil et changent après effacement des données du site. Un marqueur d’un autre profil est une anomalie. L’historique du compte sur le site reste inaccessible.",
             "Separate profile storage" to "Stockage de la session",
             "Marker from another profile" to "Marqueur d’une autre session",
             "Browser & device" to "Navigateur et appareil",
@@ -402,7 +422,7 @@ object BrowserText {
             "Checking" to "Prüfung",
             "Current page" to "Aktuelle Seite",
             "Recheck" to "Neu prüfen",
-            "The three storage markers should remain stable during a visit and change after exit. A marker from another visit is a mismatch. This local check cannot inspect account history stored by a website." to "Die drei Speichermarker bleiben in der Sitzung gleich und ändern sich nach dem Beenden. Der Kontoverlauf auf der Website lässt sich hier nicht prüfen.",
+            "The three storage markers should remain stable after reopening the same profile and change after clearing site data. A marker from another profile is a mismatch. This local check cannot inspect account history stored by a website." to "Die drei Speichermarker bleiben beim erneuten Öffnen desselben Profils gleich und ändern sich nach dem Löschen der Websitedaten. Ein Marker eines anderen Profils ist eine Abweichung. Der Kontoverlauf auf der Website lässt sich hier nicht prüfen.",
             "Separate profile storage" to "Eigener Sitzungsspeicher",
             "Marker from another profile" to "Marker einer anderen Sitzung",
             "Browser & device" to "Browser und Gerät",
@@ -485,7 +505,7 @@ object BrowserText {
             "Checking" to "Verificando",
             "Current page" to "Página actual",
             "Recheck" to "Repetir",
-            "The three storage markers should remain stable during a visit and change after exit. A marker from another visit is a mismatch. This local check cannot inspect account history stored by a website." to "Los tres marcadores se mantienen durante la sesión y cambian al volver a entrar. No se comprueba el historial de la cuenta en el sitio.",
+            "The three storage markers should remain stable after reopening the same profile and change after clearing site data. A marker from another profile is a mismatch. This local check cannot inspect account history stored by a website." to "Los tres marcadores se conservan al reabrir el mismo perfil y cambian al borrar los datos del sitio. Un marcador de otro perfil indica una discrepancia. No se comprueba el historial de la cuenta en el sitio.",
             "Separate profile storage" to "Almacenamiento de la sesión",
             "Marker from another profile" to "Marcador de otra sesión",
             "Browser & device" to "Navegador y dispositivo",
@@ -568,7 +588,7 @@ object BrowserText {
             "Checking" to "Проверка",
             "Current page" to "Текущая страница",
             "Recheck" to "Повторить",
-            "The three storage markers should remain stable during a visit and change after exit. A marker from another visit is a mismatch. This local check cannot inspect account history stored by a website." to "Три метки сохраняются в течение сеанса и меняются при следующем входе. История аккаунта на сайте не проверяется.",
+            "The three storage markers should remain stable after reopening the same profile and change after clearing site data. A marker from another profile is a mismatch. This local check cannot inspect account history stored by a website." to "Три метки сохраняются при повторном открытии того же профиля и меняются после очистки данных сайта. Метка другого профиля означает несоответствие. История аккаунта на сайте не проверяется.",
             "Separate profile storage" to "Хранилище сеанса",
             "Marker from another profile" to "Метка другого сеанса",
             "Browser & device" to "Браузер и устройство",
@@ -651,7 +671,7 @@ object BrowserText {
             "Checking" to "Verificando",
             "Current page" to "Página atual",
             "Recheck" to "Repetir",
-            "The three storage markers should remain stable during a visit and change after exit. A marker from another visit is a mismatch. This local check cannot inspect account history stored by a website." to "Os três marcadores permanecem estáveis durante a sessão e mudam após sair e abrir novamente. O histórico da conta no site não é verificado.",
+            "The three storage markers should remain stable after reopening the same profile and change after clearing site data. A marker from another profile is a mismatch. This local check cannot inspect account history stored by a website." to "Os três marcadores são mantidos ao reabrir o mesmo perfil e mudam após limpar os dados do site. Um marcador de outro perfil indica divergência. O histórico da conta no site não é verificado.",
             "Separate profile storage" to "Armazenamento da sessão",
             "Marker from another profile" to "Marcador de outra sessão",
             "Browser & device" to "Navegador e dispositivo",
@@ -734,7 +754,7 @@ object BrowserText {
             "Checking" to "In corso",
             "Current page" to "Pagina corrente",
             "Recheck" to "Ripeti",
-            "The three storage markers should remain stable during a visit and change after exit. A marker from another visit is a mismatch. This local check cannot inspect account history stored by a website." to "I tre indicatori restano invariati durante la sessione e cambiano alla riapertura. La cronologia dell’account sul sito non viene verificata.",
+            "The three storage markers should remain stable after reopening the same profile and change after clearing site data. A marker from another profile is a mismatch. This local check cannot inspect account history stored by a website." to "I tre indicatori restano invariati alla riapertura dello stesso profilo e cambiano dopo la cancellazione dei dati del sito. Un indicatore di un altro profilo segnala una differenza. La cronologia dell’account sul sito non viene verificata.",
             "Separate profile storage" to "Archivio della sessione",
             "Marker from another profile" to "Indicatore di un’altra sessione",
             "Browser & device" to "Browser e dispositivo",
@@ -817,7 +837,7 @@ object BrowserText {
             "Checking" to "جارٍ الفحص",
             "Current page" to "الصفحة الحالية",
             "Recheck" to "إعادة الفحص",
-            "The three storage markers should remain stable during a visit and change after exit. A marker from another visit is a mismatch. This local check cannot inspect account history stored by a website." to "تبقى علامات التخزين الثلاث ثابتة خلال الجلسة وتتغير بعد الخروج والعودة. لا يمكن فحص سجل الحساب على الموقع.",
+            "The three storage markers should remain stable after reopening the same profile and change after clearing site data. A marker from another profile is a mismatch. This local check cannot inspect account history stored by a website." to "تبقى علامات التخزين الثلاث ثابتة عند إعادة فتح الملف نفسه وتتغير بعد مسح بيانات الموقع. تشير علامة من ملف آخر إلى عدم تطابق. لا يمكن فحص سجل الحساب على الموقع.",
             "Separate profile storage" to "تخزين مستقل للجلسة",
             "Marker from another profile" to "علامة من جلسة أخرى",
             "Browser & device" to "المتصفح والجهاز",
@@ -900,7 +920,7 @@ object BrowserText {
             "Checking" to "Kontrol",
             "Current page" to "Geçerli sayfa",
             "Recheck" to "Tekrar denetle",
-            "The three storage markers should remain stable during a visit and change after exit. A marker from another visit is a mismatch. This local check cannot inspect account history stored by a website." to "Üç depolama işareti oturum boyunca sabit kalır ve çıkıp tekrar girdiğinizde değişir. Sitedeki hesap geçmişi kontrol edilemez.",
+            "The three storage markers should remain stable after reopening the same profile and change after clearing site data. A marker from another profile is a mismatch. This local check cannot inspect account history stored by a website." to "Üç depolama işareti aynı profil yeniden açıldığında korunur ve site verileri temizlendiğinde değişir. Başka bir profilin işareti uyuşmazlıktır. Sitedeki hesap geçmişi kontrol edilemez.",
             "Separate profile storage" to "Oturuma özel depolama",
             "Marker from another profile" to "Başka bir oturumun işareti",
             "Browser & device" to "Tarayıcı ve cihaz",
@@ -983,7 +1003,7 @@ object BrowserText {
             "Checking" to "Đang kiểm tra",
             "Current page" to "Trang hiện tại",
             "Recheck" to "Đo lại",
-            "The three storage markers should remain stable during a visit and change after exit. A marker from another visit is a mismatch. This local check cannot inspect account history stored by a website." to "Ba dấu lưu trữ giữ nguyên trong phiên và thay đổi sau khi thoát rồi mở lại. Không thể kiểm tra lịch sử tài khoản trên trang web.",
+            "The three storage markers should remain stable after reopening the same profile and change after clearing site data. A marker from another profile is a mismatch. This local check cannot inspect account history stored by a website." to "Ba dấu lưu trữ giữ nguyên khi mở lại cùng môi trường và thay đổi sau khi xóa dữ liệu trang web. Dấu từ môi trường khác là không khớp. Không thể kiểm tra lịch sử tài khoản trên trang web.",
             "Separate profile storage" to "Bộ nhớ riêng của phiên",
             "Marker from another profile" to "Dấu từ phiên khác",
             "Browser & device" to "Trình duyệt và thiết bị",
@@ -1066,7 +1086,7 @@ object BrowserText {
             "Checking" to "Memeriksa",
             "Current page" to "Halaman ini",
             "Recheck" to "Ulangi",
-            "The three storage markers should remain stable during a visit and change after exit. A marker from another visit is a mismatch. This local check cannot inspect account history stored by a website." to "Tiga penanda penyimpanan tetap sama selama sesi dan berubah setelah keluar lalu masuk kembali. Riwayat akun di situs tidak dapat diperiksa.",
+            "The three storage markers should remain stable after reopening the same profile and change after clearing site data. A marker from another profile is a mismatch. This local check cannot inspect account history stored by a website." to "Tiga penanda penyimpanan tetap sama saat profil yang sama dibuka kembali dan berubah setelah data situs dihapus. Penanda dari profil lain berarti tidak cocok. Riwayat akun di situs tidak dapat diperiksa.",
             "Separate profile storage" to "Penyimpanan sesi terpisah",
             "Marker from another profile" to "Penanda dari sesi lain",
             "Browser & device" to "Peramban dan perangkat",
@@ -1149,7 +1169,7 @@ object BrowserText {
             "Checking" to "กำลังตรวจสอบ",
             "Current page" to "หน้าปัจจุบัน",
             "Recheck" to "ตรวจสอบอีกครั้ง",
-            "The three storage markers should remain stable during a visit and change after exit. A marker from another visit is a mismatch. This local check cannot inspect account history stored by a website." to "ตัวระบุทั้งสามจะคงเดิมระหว่างเซสชันและเปลี่ยนเมื่อออกแล้วเปิดใหม่ ไม่สามารถตรวจสอบประวัติบัญชีบนเว็บไซต์ได้",
+            "The three storage markers should remain stable after reopening the same profile and change after clearing site data. A marker from another profile is a mismatch. This local check cannot inspect account history stored by a website." to "ตัวระบุทั้งสามจะคงเดิมเมื่อเปิดโปรไฟล์เดิมอีกครั้ง และเปลี่ยนเมื่อล้างข้อมูลเว็บไซต์ ตัวระบุจากโปรไฟล์อื่นถือว่าไม่ตรงกัน ไม่สามารถตรวจสอบประวัติบัญชีบนเว็บไซต์ได้",
             "Separate profile storage" to "พื้นที่จัดเก็บเฉพาะเซสชัน",
             "Marker from another profile" to "ตัวระบุจากเซสชันอื่น",
             "Browser & device" to "เบราว์เซอร์และอุปกรณ์",

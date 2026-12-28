@@ -78,6 +78,27 @@ private class ChromiumBridge(
         tab = requireNotNull(type("OptionalEngine").getMethod("create", Context::class.java, type("Profile"),
             Boolean::class.javaPrimitiveType, type("TabEvents")).invoke(target, context, nativeProfile,
                 english, constructor.newInstance(*args.toTypedArray())))
+        val browser = tab.javaClass.getDeclaredField("browser").apply { isAccessible = true }.get(tab)!!
+        ChromiumWindows.install(browser, context, profile, english, events)
+        (context as? EngineActivity)?.shutdown = {
+            // Browser.close() and the old adapters' cookie flush are asynchronous.
+            // Finish native writes before ShellApplication terminates this runtime.
+            val browsers = loader.loadClass("com.cefrium.CefriumBrowser").getMethod("liveBrowserCount")
+            kotlinx.coroutines.withTimeoutOrNull(2500) {
+                while ((browsers.invoke(null) as Int) > 0) kotlinx.coroutines.delay(20)
+            }
+            if (!profile.env.channel.legacyChromium) {
+                val dataClass = loader.loadClass("com.cefrium.CefriumProfile")
+                val data = dataClass.getMethod("get", String::class.java).invoke(null, profile.storageName)
+                val cookies = dataClass.getMethod("getCookieManager").invoke(data)
+                val flushed = kotlinx.coroutines.CompletableDeferred<Unit>()
+                cookies.javaClass.getMethod("flush", Runnable::class.java)
+                    .invoke(cookies, Runnable { flushed.complete(Unit) })
+                kotlinx.coroutines.withTimeoutOrNull(2500) { flushed.await() }
+            }
+            loader.loadClass("com.cefrium.Cefrium").getMethod("shutdown").invoke(null)
+            Unit
+        }
     }
     override val view get() = methods.getValue("getView").invoke(tab) as View
     override fun load(url: String) { methods.getValue("load").invoke(tab, url) }

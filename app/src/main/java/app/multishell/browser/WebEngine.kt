@@ -12,28 +12,19 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import java.util.UUID
 
 object WebEngine {
-    private val suffix = "multishell_" + UUID.randomUUID()
+    // Reuse the same root after process death; each environment has its own profile below it.
+    private const val suffix = "multishell"
 
     fun beginProcess() = WebView.setDataDirectorySuffix(suffix)
 
-    // WebView can recycle internal profile directory numbers after a crash.
-    // Never mount a previous process's data root, even while it is being removed.
-    internal fun removePreviousRoots(context: Context) {
-        for ((parent, prefix) in listOf(context.dataDir to "app_webview", context.cacheDir to "WebView")) {
-            val old = Regex("${prefix}_multishell_[0-9a-f-]{36}")
-            parent.listFiles()?.filter {
-                it.name != "${prefix}_$suffix" && (it.name == prefix || old.matches(it.name))
-            }?.forEach { directory ->
-                runCatching {
-                    java.nio.file.Files.walk(directory.toPath()).use { paths ->
-                        paths.sorted(Comparator.reverseOrder()).forEach { java.nio.file.Files.deleteIfExists(it) }
-                    }
-                }
-            }
-        }
+    // Retry explicit resets/deletions that could not remove a profile while it was loaded.
+    internal fun removeUnusedProfiles(keep: Set<String>) {
+        if (!supported()) return
+        WebProfiles.getInstance().allProfileNames.filter {
+            it.startsWith("shell_") && it !in keep
+        }.forEach { remove(it) }
     }
 
     fun supported(): Boolean = runCatching {
@@ -75,6 +66,7 @@ object WebEngine {
                 allowFileAccess = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 javaScriptCanOpenWindowsAutomatically = false
+                setSupportMultipleWindows(true)
                 setGeolocationEnabled(false)
                 setSupportZoom(true)
                 builtInZoomControls = true
@@ -121,8 +113,8 @@ object WebEngine {
         }
     }
 
-    // Erase site data now. Keep this profile name reserved until process exit
-    // so an asynchronous deletion can never overlap another visit's directory.
+    // Only explicit resets/deletions erase site data. Their UUID is retired first,
+    // so asynchronous deletion cannot overlap a reopened environment.
     fun discard(storageName: String) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return
         val profile = WebProfiles.getInstance().getProfile(storageName) ?: return

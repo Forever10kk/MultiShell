@@ -113,10 +113,12 @@ class CheckPageTest {
     }
 
     @Test
-    fun exitDiscardsAllThreeStoresAndPreservesTheDeviceChoice() {
+    fun reopeningPreservesAllThreeStoresUntilExplicitReset() {
         val profile = DevicePreset.PIXEL.applyTo(Profile(name = "Pixel"))
         val first = Session(profile.id, true).open(profile)
         val next = Session(profile.id, true).open(profile)
+        val other = profile.copy(id = java.util.UUID.randomUUID().toString(), name = "Other")
+        val reset = profile.copy(id = java.util.UUID.randomUUID().toString())
         try {
             fun markers(p: Profile): List<String> {
                 val row = readMarkers(p, extra = true)
@@ -125,16 +127,22 @@ class CheckPageTest {
             }
             val original = markers(first)
             assertEquals(original, markers(first))
-            device.runOnMainSync { WebEngine.discard(first.storageName) }
-            val reopened = markers(next)
+            val separate = markers(other)
+            assertEquals(original, markers(next))
+            device.runOnMainSync { WebEngine.discard(profile.storageName) }
+            val reopened = markers(reset)
             for (i in original.indices) {
                 assertTrue(reopened[i].matches(Regex("[0-9A-F]{8}-[0-9A-F]{4}")))
                 assertNotEquals(original[i], reopened[i])
+                assertNotEquals(original[i], separate[i])
             }
+            assertEquals(separate, markers(other))
             assertEquals(first.env, next.env)
             assertEquals(first.mode, next.mode)
         } finally {
-            device.runOnMainSync { WebEngine.discard(next.storageName) }
+            device.runOnMainSync {
+                listOf(profile, other, reset).forEach { WebEngine.remove(it.storageName) }
+            }
         }
     }
 

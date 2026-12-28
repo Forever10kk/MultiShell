@@ -59,16 +59,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// Only the durable profile owns bookmarks. Give every visit a fresh storage ID,
-// including the first visit after the system killed a previous process.
+// Visits have separate UI identities but always reopen the environment's durable storage.
 internal data class Session(val id: String, val check: Boolean, val visit: String = UUID.randomUUID().toString()) {
     fun open(profile: Profile): Profile {
         require(profile.id == id)
-        return profile.copy(id = visit)
+        return profile
     }
 
     fun merge(library: Library, result: Profile): Library {
-        if (result.id != visit) return library
+        if (result.id != id) return library
         val saved = library.profiles.firstOrNull { it.id == id } ?: return library
         return library.save(saved.copy(bookmarks = result.bookmarks))
     }
@@ -91,24 +90,20 @@ private fun MultiShell(initial: Library, supported: Boolean, store: ProfileStore
     val cleanup = rememberCoroutineScope()
     var packOwner by rememberSaveable { mutableStateOf<String?>(null) }
     var packVisit by rememberSaveable { mutableStateOf<String?>(null) }
-    // Snapshot abandoned directories before the first launch can create a new one.
+    // Only retired environments are eligible for startup cleanup.
     LaunchedEffect(Unit) {
-        val stale = EngineStorage.abandoned(context, packVisit)
+        val keep = initial.profiles.mapTo(mutableSetOf()) { it.storageName }
+        val stale = EngineStorage.orphaned(context, keep)
+        WebEngine.removeUnusedProfiles(keep)
         withContext(Dispatchers.IO) {
             stale.forEach { runCatching { EngineStorage.clear(context, it) } }
             EngineStorage.cleanUp(context)
-            WebEngine.removePreviousRoots(context)
         }
     }
     var preparing by remember { mutableStateOf(false) }
-    fun discardPack() {
-        val visit = packVisit ?: return
+    fun finishPack() {
         packVisit = null
         packOwner = null
-        cleanup.launch(Dispatchers.IO) {
-            runCatching { EngineStorage.clear(context, "shell_$visit") }
-            EngineStorage.cleanUp(context)
-        }
     }
     val launchPack = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_FIRST_USER) {
@@ -122,7 +117,7 @@ private fun MultiShell(initial: Library, supported: Boolean, store: ProfileStore
                 update(Session(owner, false, visit).merge(library, changed))
             }
         }
-        discardPack()
+        finishPack()
     }
     fun openProfile(profile: Profile, inspect: Boolean) {
         if (preparing || packVisit != null) return
@@ -152,20 +147,20 @@ private fun MultiShell(initial: Library, supported: Boolean, store: ProfileStore
         cleanup.launch {
             try {
                 val intent = withContext(Dispatchers.IO) {
-                    val temporary = next.open(profile)
-                    val json = temporary.toJson().toString()
+                    val persistent = next.open(profile)
+                    val json = persistent.toJson().toString()
                     require(json.length < 180000)
-                    EngineStorage(context, channel).intent(context, temporary)
+                    EngineStorage(context, channel).intent(context, persistent)
                         .putExtra("profile", json)
                         .putExtra("english", t.localized(profile.env).english)
                         .putExtra("inspect", inspect)
                 }
                 launchPack.launch(intent)
             } catch (e: CancellationException) {
-                discardPack()
+                finishPack()
                 throw e
             } catch (e: Exception) {
-                discardPack()
+                finishPack()
                 message(t("无法打开内核，请检查可用空间、内核状态和书签数量。", "Check available space, engine status and bookmark count."))
             } finally { preparing = false }
         }
@@ -175,9 +170,6 @@ private fun MultiShell(initial: Library, supported: Boolean, store: ProfileStore
     if (active != null) {
         val profile = active.open(library.profiles.first { it.id == active.id })
         key(active.visit) {
-            DisposableEffect(active.visit) {
-                onDispose { WebEngine.discard(profile.storageName) }
-            }
             CompositionLocalProvider(LocalWords provides t.localized(profile.env)) {
                 Browser(profile, active.check, save = { update(active.merge(library, it)) }, leave = { session = null })
             }
@@ -217,8 +209,11 @@ private fun MultiShell(initial: Library, supported: Boolean, store: ProfileStore
                     runCatching { EngineStorage.clear(context, profile.storageName) }
                         .onFailure { message(t("部分旧数据未能清理。", "Some previous data could not be removed.")) }
                     cleanup.launch(Dispatchers.IO) { EngineStorage.cleanUp(context) }
-                    if (supported && !WebEngine.remove(profile.storageName)) {
-                        message(t("旧环境已停用，下次启动时重试清理。", "The old profile is disabled. Cleanup will retry at startup."))
+                    if (supported) {
+                        WebEngine.discard(profile.storageName)
+                        if (!WebEngine.remove(profile.storageName)) {
+                            message(t("旧环境已停用，下次启动时重试清理。", "The old profile is disabled. Cleanup will retry at startup."))
+                        }
                     }
                 })
         }

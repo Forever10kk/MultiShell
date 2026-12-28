@@ -21,6 +21,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -51,19 +53,117 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: () -> Unit) {
     val t = LocalWords.current
     val context = LocalContext.current
+    val tabs = remember { mutableStateListOf(BrowserTab(if (inspect) Address.CHECK else profile.home)) }
+    var selected by remember { mutableStateOf(tabs.first()) }
+    var overview by remember { mutableStateOf(false) }
+    fun add(tab: BrowserTab) {
+        tabs.add(tab)
+        selected = tab
+        overview = false
+    }
+    fun close(tab: BrowserTab) {
+        val index = tabs.indexOf(tab)
+        if (index < 0) return
+        tabs.removeAt(index)
+        tab.releasePending()
+        if (tabs.isEmpty()) tabs.add(BrowserTab(""))
+        if (selected === tab) selected = tabs[(index - 1).coerceIn(0, tabs.lastIndex)]
+    }
+    DisposableEffect(Unit) { onDispose { tabs.forEach { it.releasePending() } } }
+    fun configure(tab: BrowserTab) {
+        tab.events.newTab = { url -> if (Address.isSite(url)) add(BrowserTab(url)) }
+        tab.events.adoptTab = { url, create ->
+            val child = BrowserTab(url.ifEmpty { "about:blank" })
+            configure(child)
+            create(child.events).also { child.engine = it; add(child) }
+        }
+        tab.events.closeTab = { close(tab) }
+    }
+    Box(Modifier.fillMaxSize()) {
+        tabs.forEach { tab -> key(tab) {
+            configure(tab)
+            val active = tab === selected
+            Box(Modifier.fillMaxSize().then(if (active) Modifier else Modifier.clearAndSetSemantics {})
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) { if (active) placeable.placeRelative(0, 0) }
+                }) {
+                BrowserPage(profile, tab, active, tabs.size, save, leave,
+                    newTab = { add(BrowserTab("")) }, showTabs = { overview = true }, closeTab = { close(tab) },
+                    popup = { message ->
+                        val child = BrowserTab("about:blank")
+                        child.web = WebEngine.create(context, profile)
+                        child.transport = message
+                        add(child)
+                    })
+            }
+        } }
+    }
+    if (overview) AlertDialog(onDismissRequest = { overview = false },
+        title = { Text(t("标签页", "Tabs") + " · " + tabs.size) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                tabs.forEachIndexed { index, tab ->
+                    Row(Modifier.fillMaxWidth().background(if (tab === selected) Paper else White)
+                        .clickable { selected = tab; overview = false }.padding(start = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
+                            Text("${index + 1}. " + tab.title.ifBlank { t("新标签页", "New tab") },
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (tab.actual.isNotBlank() && tab.actual != "about:blank")
+                                Text(tab.actual, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Quiet, fontSize = 12.sp)
+                        }
+                        Action(t("关闭标签页", "Close tab") + " ${index + 1}", Glyph.CROSS) { close(tab) }
+                    }
+                }
+            }
+        }, confirmButton = { TextButton({ add(BrowserTab("")) }) { Text(t("新标签页", "New tab")) } },
+        dismissButton = { TextButton({ overview = false }) { Text(t("完成", "Done")) } })
+}
+
+private class BrowserTab(val initial: String) {
+    var actual by mutableStateOf(initial)
+    var title by mutableStateOf("")
+    var progress by mutableIntStateOf(0)
+    var back by mutableStateOf(false)
+    var forward by mutableStateOf(false)
+    var loadError by mutableStateOf(false)
+    var engine: EngineTab? = null
+    var web: WebView? = null
+    var transport: android.os.Message? = null
+    fun releasePending() {
+        engine?.close()
+        engine = null
+        web?.destroy()
+        web = null
+        transport?.sendToTarget()
+        transport = null
+    }
+    val events = TabEvents(
+        address = { actual = it }, progress = { progress = it },
+        history = { previous, next -> back = previous; forward = next },
+        error = { loadError = it }, title = { title = it })
+}
+
+@Composable
+private fun BrowserPage(profile: Profile, state: BrowserTab, active: Boolean, tabCount: Int,
+    save: (Profile) -> Unit, leave: () -> Unit, newTab: () -> Unit, showTabs: () -> Unit,
+    closeTab: () -> Unit, popup: (android.os.Message) -> Unit) {
+    val t = LocalWords.current
+    val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val pageFocus = remember { FocusRequester() }
     val addressFocus = remember { FocusRequester() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var target by remember { mutableStateOf(if (inspect) Address.CHECK else profile.home) }
-    var actual by remember { mutableStateOf(target) }
+    var target by remember { mutableStateOf(state.initial) }
+    var actual by state::actual
     var secondary by remember { mutableStateOf<EngineTab?>(null) }
     var view by remember { mutableStateOf<WebView?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
-    var progress by remember { mutableIntStateOf(0) }
-    var back by remember { mutableStateOf(false) }
-    var forward by remember { mutableStateOf(false) }
+    var progress by state::progress
+    var back by state::back
+    var forward by state::forward
     var menu by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf(false) }
     val viewport = if (preview) profile.env.size else null
@@ -75,8 +175,9 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
     fun notice(value: String) = Toast.makeText(context, value, Toast.LENGTH_SHORT).show()
     // The first toolbar action leaves this profile. Keep initial and post-submit
     // keyboard focus on the page until the user navigates to a specific control.
-    LaunchedEffect(Unit) {
-        if (start && !editing) pageFocus.requestFocus()
+    LaunchedEffect(active) {
+        if (!active) { editing = false; menu = false }
+        else if (start && !editing) pageFocus.requestFocus()
     }
     fun finishEditing() {
         editing = false
@@ -90,6 +191,7 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
             return
         }
         error = null
+        state.loadError = false
         actual = url
         target = url
         secondary?.load(url)
@@ -106,6 +208,8 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
         finishEditing()
         target = ""
         actual = ""
+        state.title = ""
+        state.loadError = false
         error = null
         failed = false
         progress = 0
@@ -115,25 +219,27 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
     fun navigateBack() {
         when {
             editing -> finishEditing()
-            back && !failed -> secondary?.back() ?: view?.goBack()
+            (back || view?.canGoBack() == true) && !failed -> secondary?.back() ?: view?.goBack()
             !start -> home()
             else -> leave()
         }
     }
-    BackHandler { navigateBack() }
+    BackHandler(enabled = active) { navigateBack() }
 
-    DisposableEffect(lifecycle) {
+    fun setActive(visible: Boolean) {
+        secondary?.active(visible)
+        view?.let {
+            if (visible) { it.onResume(); back = it.canGoBack(); forward = it.canGoForward() }
+            else { it.onPause(); WebEngine.flush(it) }
+        }
+    }
+    LaunchedEffect(active, secondary, view) {
+        setActive(active && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycle, active) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) secondary?.active(false)
-            if (event == Lifecycle.Event.ON_RESUME) secondary?.active(true)
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> view?.let {
-                    it.onPause()
-                    WebEngine.flush(it)
-                }
-                Lifecycle.Event.ON_RESUME -> view?.onResume()
-                else -> Unit
-            }
+            if (event == Lifecycle.Event.ON_PAUSE) setActive(false)
+            if (event == Lifecycle.Event.ON_RESUME) setActive(active)
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -158,7 +264,7 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
             }
             Row(Modifier.weight(1f).background(Paper, RoundedCornerShape(16.dp))
                 .heightIn(min = 46.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                val trusted = !start && !editing && error == null && progress == 100 && actual.startsWith("https://")
+                val trusted = !start && !editing && error == null && !state.loadError && progress == 100 && actual.startsWith("https://")
                 Mark(if (trusted) Glyph.LOCK else Glyph.SEARCH, Quiet, 17)
                 Spacer(Modifier.width(8.dp))
                 if (!editing) {
@@ -212,11 +318,19 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
                     save(profile.toggleBookmark(actual))
                 }
             }
+            TextButton(showTabs, contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.semantics { contentDescription = t("标签页", "Tabs") }) {
+                Mark(Glyph.STACK, Ink, 18)
+                Spacer(Modifier.width(4.dp))
+                Text("$tabCount")
+            }
             Box {
                 Action(t("浏览菜单", "Menu"), Glyph.MORE) { menu = true }
                 DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp)) {
                     Text(profile.name, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         fontWeight = FontWeight.Bold, maxLines = 1)
+                    MenuAction(t("新标签页", "New tab"), Glyph.PLUS) { menu = false; newTab() }
+                    MenuAction(t("关闭标签页", "Close tab"), Glyph.CROSS) { menu = false; closeTab() }
                     if (profile.env.size != null && !start) {
                         MenuAction(if (preview) t("适应手机窗口", "Fit phone window")
                             else t("预览设定分辨率", "Preview resolution") + " · " + profile.env.size.label, Glyph.GLOBE) {
@@ -240,30 +354,35 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
             } else if (!failed && profile.env.channel != Channel.SYSTEM) {
                 val tab = remember {
                     runCatching {
-                        OptionalEngine.create(context, profile, t.english, TabEvents(
-                            address = { actual = it },
-                            progress = { progress = it },
-                            history = { previous, next -> back = previous; forward = next },
-                            error = { error = if (it) t("网页或内核加载失败。", "Page or engine failed to load.") else null }
-                        ))
+                        state.engine ?: OptionalEngine.create(context, profile, t.english, state.events)
                     }.onFailure { android.util.Log.e("MultiShell", "Engine startup", it) }.getOrNull()
                 }
                 if (tab == null) LaunchedEffect(Unit) { failed = true }
                 else BrowserSurface(tab.view, viewport, start = {
                     secondary = tab
-                    tab.load(target)
+                    if (state.engine == null) tab.load(target)
+                    state.engine = null
                 }, release = {
                     secondary = null
                     tab.close()
                 })
             } else if (!failed) {
-                val web = remember { runCatching { WebEngine.create(context, profile) }.getOrNull() }
+                val web = remember { runCatching { state.web ?: WebEngine.create(context, profile) }.getOrNull() }
                 if (web == null) {
                     LaunchedEffect(Unit) { failed = true }
                 } else {
                     BrowserSurface(web, viewport, start = {
                         view = web
                         web.webChromeClient = object : WebChromeClient() {
+                            override fun onReceivedTitle(v: WebView, title: String?) {
+                                if (view === v) state.title = title.orEmpty()
+                            }
+                            override fun onCreateWindow(v: WebView, dialog: Boolean, gesture: Boolean,
+                                message: android.os.Message): Boolean {
+                                if (!gesture) return false
+                                return runCatching { popup(message); true }.getOrDefault(false)
+                            }
+                            override fun onCloseWindow(v: WebView) { if (view === v) closeTab() }
                             override fun onProgressChanged(v: WebView, p: Int) {
                                 if (view === v) progress = p
                             }
@@ -308,26 +427,30 @@ fun Browser(profile: Profile, inspect: Boolean, save: (Profile) -> Unit, leave: 
                                 return true
                             }
                         }
-                        WebEngine.load(web, target, profile)
+                        val message = state.transport
+                        if (message != null) {
+                            (message.obj as WebView.WebViewTransport).webView = web
+                            state.transport = null
+                            state.web = null
+                            message.sendToTarget()
+                        } else WebEngine.load(web, target, profile)
                     }, release = {
                         if (view === web) {
                             view = null
                             web.stopLoading()
-                            web.clearHistory()
-                            web.clearFormData()
-                            web.clearCache(true)
                             WebEngine.flush(web)
                         }
                         web.destroy()
                     })
                 }
             }
-            if (failed || error != null) {
+            if (failed || error != null || state.loadError) {
                 Column(Modifier.fillMaxSize().background(Paper).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Mark(Glyph.INFO, Quiet, 34)
                     Spacer(Modifier.height(14.dp))
-                    Text(if (failed) t("无法启动隔离页面，请重新打开环境。", "Could not open this isolated profile. Reopen it to retry.") else error.orEmpty(), color = Quiet)
+                    Text(if (failed) t("无法启动隔离页面，请重新打开环境。", "Could not open this isolated profile. Reopen it to retry.")
+                        else error ?: t("网页或内核加载失败。", "Page or engine failed to load."), color = Quiet)
                     TextButton({ if (failed) leave() else open(actual) }) {
                         Text(if (failed) t("返回环境列表", "All profiles") else t("重试", "Retry"))
                     }

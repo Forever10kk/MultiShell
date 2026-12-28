@@ -33,6 +33,7 @@ private class ChromiumTab(
         val data = CefriumProfile.get(profile.storageName)
         configureLanguage(data, config.language.ifBlank { Locale.getDefault().toLanguageTag() })
         browser = CefriumBrowser.createWithSurface(activity, data)
+        ChromiumWindows.install(browser, activity, profile, english, events)
         browser.setJavaScriptEnabled(profile.javaScript)
         if (profile.mode == AgentMode.CUSTOM || profile.desktop || config.platform != Platform.DEVICE) {
             browser.setUserAgentOverride(profile.userAgent("Chrome/" + config.channel.version))

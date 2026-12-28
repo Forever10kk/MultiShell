@@ -28,6 +28,61 @@ class BrowserFlowTest {
         waitForKeyboardToClose()
     }
 
+    private fun storageMarkers(): List<String> {
+        val result = java.util.concurrent.CompletableFuture<String>()
+        fun findWeb(view: android.view.View): android.webkit.WebView? {
+            if (view is android.webkit.WebView) return view
+            if (view is android.view.ViewGroup) {
+                for (index in 0 until view.childCount) findWeb(view.getChildAt(index))?.let { return it }
+            }
+            return null
+        }
+        ui.runOnUiThread {
+            val web = findWeb(ui.activity.window.decorView)
+            if (web == null) result.complete("[]")
+            else web.evaluateJavascript(
+                "['cookie','storage','database'].map(id => document.getElementById(id)?.textContent || '')"
+            ) { result.complete(it) }
+        }
+        val values = org.json.JSONArray(result.get(5, java.util.concurrent.TimeUnit.SECONDS))
+        return List(values.length()) { values.getString(it) }
+    }
+
+    private fun awaitStorageMarkers(): List<String> {
+        var markers = emptyList<String>()
+        ui.waitUntil(timeoutMillis = 15000) {
+            markers = storageMarkers()
+            markers.size == 3 && markers.all { it.matches(Regex("[0-9A-F]{8}-[0-9A-F]{4}")) }
+        }
+        return markers
+    }
+
+    @Test
+    fun siteDataSurvivesExitAndActivityRecreationUntilManualClear() {
+        val name = "Keep-" + System.nanoTime().toString().takeLast(6)
+        ui.onNodeWithText("新建环境").performClick()
+        enterProfileName(name)
+        ui.onNodeWithText("创建环境").performClick()
+        waitForKeyboardToClose()
+        ui.onNodeWithContentDescription(name + "的环境自检").performScrollTo().performClick()
+        val first = awaitStorageMarkers()
+        ui.onNodeWithContentDescription("返回环境列表").performClick()
+        ui.activityRule.scenario.recreate()
+        ui.onNodeWithContentDescription(name + "的环境自检").performScrollTo().performClick()
+        org.junit.Assert.assertEquals(first, awaitStorageMarkers())
+        ui.onNodeWithContentDescription("返回环境列表").performClick()
+        ui.onNodeWithContentDescription(name + "的更多操作").performScrollTo().performClick()
+        ui.onNodeWithText("清除网站数据").performClick()
+        ui.onNodeWithText("确认清除网站数据").performClick()
+        ui.onNodeWithContentDescription(name + "的环境自检").performScrollTo().performClick()
+        val cleared = awaitStorageMarkers()
+        first.indices.forEach { org.junit.Assert.assertNotEquals(first[it], cleared[it]) }
+        ui.onNodeWithContentDescription("返回环境列表").performClick()
+        ui.onNodeWithContentDescription(name + "的更多操作").performScrollTo().performClick()
+        ui.onNodeWithText("删除环境").performClick()
+        ui.onNodeWithText("确认删除环境").performClick()
+    }
+
     @Test
     fun engineManagerAndLanguageSwitch() {
         ui.onNodeWithContentDescription("内核管理").performClick()

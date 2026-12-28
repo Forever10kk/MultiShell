@@ -18,7 +18,12 @@ class TabEvents(
     val history: (Boolean, Boolean) -> Unit,
     val error: (Boolean) -> Unit,
     val title: (String) -> Unit = {}
-)
+) {
+    // Keep the five-argument constructor compatible with downloaded engine packs.
+    var newTab: (String) -> Unit = {}
+    var adoptTab: (String, (TabEvents) -> EngineTab) -> EngineTab? = { _, _ -> null }
+    var closeTab: () -> Unit = {}
+}
 
 interface EngineProvider {
     fun create(context: android.content.Context, profile: Profile, english: Boolean, events: TabEvents): EngineTab

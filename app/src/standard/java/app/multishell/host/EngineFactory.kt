@@ -48,7 +48,8 @@ class EngineFactory : AppComponentFactory() {
         val dir = EngineSession.active(EngineSession.root(File(aInfo.dataDir))) ?: return cl
         if (process == aInfo.packageName + ".runtime") {
             // Android may try to restore an old activity after killing its process.
-            // Child services can join this visit, but a second browser process cannot.
+            // Child services can join this launch, but a second browser process cannot.
+            // The host removes only this marker when explicitly reopening durable storage.
             val visit = File(dir.parentFile, "data/${EngineSession.profile}")
             if (!runCatching { File(visit, "opened").createNewFile() }.getOrDefault(false)) return cl
         }

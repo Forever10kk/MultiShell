@@ -38,7 +38,7 @@ class GeckoProvider : EngineProvider {
 
 private class GeckoTab(
     val context: Context, val runtime: GeckoRuntime, val profile: Profile,
-    val english: Boolean, val events: TabEvents
+    val english: Boolean, val events: TabEvents, private val popup: Boolean = false
 ) : EngineTab {
     private val host = GeckoView(context)
     override val view: View get() = host
@@ -70,6 +70,13 @@ private class GeckoTab(
         }
         session = GeckoSession(settings.build())
         session.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            override fun onNewSession(s: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                if (closed || uri != "about:blank" && !Address.isSite(uri)) return null
+                val child = events.adoptTab(uri) { childEvents ->
+                    GeckoTab(context, runtime, profile, english, childEvents, popup = true)
+                } as? GeckoTab ?: return null
+                return GeckoResult.fromValue(child.session)
+            }
             override fun onLoadRequest(s: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest):
                 GeckoResult<AllowOrDeny> = GeckoResult.fromValue(if (request.uri.startsWith("https://") || request.uri == local?.url)
                     AllowOrDeny.ALLOW else AllowOrDeny.DENY)
@@ -105,13 +112,14 @@ private class GeckoTab(
             }
         }
         session.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onCloseRequest(s: GeckoSession) { if (!closed) events.closeTab() }
             override fun onTitleChange(s: GeckoSession, title: String?) {
                 if (!closed && title != null) events.title(title)
             }
             override fun onCrash(s: GeckoSession) { if (!closed) events.error(true) }
             override fun onKill(s: GeckoSession) { if (!closed) events.error(true) }
         }
-        session.open(runtime)
+        if (!popup) session.open(runtime)
         host.setSession(session)
         if (profile.javaScript && config.requiresScript) {
             val main = Handler(Looper.getMainLooper())

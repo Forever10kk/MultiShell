@@ -126,7 +126,7 @@ fun Dashboard(library: Library, supported: Boolean, toggleLanguage: () -> Unit,
                     horizontalArrangement = Arrangement.Center) {
                     Mark(Glyph.SHIELD, Quiet, 16)
                     Spacer(Modifier.width(6.dp))
-                    Text(t("退出环境即清除登录状态和网站数据，保留书签", "Exit clears logins and site data. Bookmarks stay."), color = Quiet, fontSize = 12.sp)
+                    Text(t("退出环境后保留登录状态和网站数据，各环境独立存储", "Logins and site data stay after exit. Each profile has separate storage."), color = Quiet, fontSize = 12.sp)
                 }
             }
         }
@@ -151,7 +151,7 @@ fun Dashboard(library: Library, supported: Boolean, toggleLanguage: () -> Unit,
                 Text("MultiShell " + BuildConfig.VERSION_NAME + "  ·  Android " + android.os.Build.VERSION.RELEASE)
                 Text("WebView " + (WebEngine.provider()?.versionName ?: t("不可用", "Unavailable")))
                 Text(if (supported) t("当前内核支持多环境隔离", "WebView profiles supported") else t("请更新 Android System WebView", "Update Android System WebView"), color = if (supported) Accent else Danger)
-                Text(t("每次打开环境都会使用独立的临时存储。退出后清除登录状态、缓存和浏览记录，保留环境配置和书签。点盾牌可自检。", "Every visit uses separate temporary storage. Exit clears logins, cache and browsing history. Settings and bookmarks stay. Tap the shield to run checks."))
+                Text(t("每个环境使用独立的持久存储。退出或重启应用后保留登录状态、缓存和网站数据。可在环境菜单中手动清除网站数据。点盾牌可自检。", "Each profile has separate persistent storage. Logins, cache and site data stay after exit or app restart. Use the profile menu to clear site data manually. Tap the shield to run checks."))
                 Text(t("页面模拟不改变手机系统、GPU 或网络 IP。仅支持 HTTPS，搜索词会发送至必应。",
                     "Simulations do not change your OS, GPU or IP. HTTPS only. Searches are sent to Bing."))
                 TextButton({ info = false; manage() }) { Text(t("内核管理", "Browser engines")) }

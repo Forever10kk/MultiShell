@@ -53,6 +53,7 @@ private class LegacyTab(
     init {
         check(Cefrium.getChromiumVersion() == config.channel.version)
         browser = CefriumBrowser.createWithSurface(activity)
+        ChromiumWindows.install(browser, activity, profile, english, events)
         browser.setJavaScriptEnabled(profile.javaScript)
         if (profile.mode == AgentMode.CUSTOM || profile.desktop || config.platform != Platform.DEVICE) {
             browser.setUserAgentOverride(profile.userAgent("Chrome/" + config.channel.version))

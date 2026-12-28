@@ -91,6 +91,10 @@ internal class EngineStorage(context: Context, val channel: Channel) {
         require(EngineSession.validProfile(storage) && profile.env.channel == channel)
         SessionResources.prepare(context, profile, apk, File(root, "data/$storage/${channel.key}/profile.zip"))
         synchronized(EngineStorage::class.java) {
+            // Permit one new runtime for an explicit launch, including after a crash.
+            // Keep all browser data; the factory still rejects unsolicited activity restoration.
+            val opened = File(root, "data/$storage/opened")
+            check(!opened.exists() || opened.delete())
             val marker = AtomicFile(File(root, "active"))
             val out = marker.startWrite()
             try {
@@ -115,9 +119,9 @@ internal class EngineStorage(context: Context, val channel: Channel) {
             }.also { catalog = it }
         }
 
-        fun abandoned(context: Context, keepVisit: String?): List<String> =
+        fun orphaned(context: Context, keep: Set<String>): List<String> =
             File(context.noBackupFilesDir, "engines/data").list().orEmpty().filter {
-                EngineSession.validProfile(it) && it != "shell_$keepVisit"
+                EngineSession.validProfile(it) && it !in keep
             }
 
         // Site data is separate from engine packages. Clearing a profile never

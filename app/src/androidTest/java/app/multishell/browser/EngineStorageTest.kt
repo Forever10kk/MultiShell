@@ -57,10 +57,10 @@ class EngineStorageTest {
     }
 
     @Test
-    fun abandonedVisitsAreRemovedWithoutTouchingCurrentVisitOrEngine() = fixture { ctx, root ->
+    fun startupPreservesSavedProfilesAndOnlyRemovesRetiredStorage() = fixture { ctx, root ->
         val old = "shell_${UUID.randomUUID()}"
-        val active = UUID.randomUUID().toString()
-        val current = "shell_$active"
+        val current = "shell_${UUID.randomUUID()}"
+        val other = "shell_${UUID.randomUUID()}"
         val archive = File(root, "c15498/engine.apk")
         archive.parentFile!!.mkdirs()
         archive.writeText("signed fixture")
@@ -69,17 +69,50 @@ class EngineStorageTest {
             .resolve("Cookies").apply { writeText("session") }
         val ended = mark(old)
         val running = mark(current)
+        val saved = mark(other)
         val skipped = mark("unknown")
-        assertEquals(listOf(old), EngineStorage.abandoned(ctx, active))
-        EngineStorage.clear(ctx, old)
+        assertEquals(listOf(old), EngineStorage.orphaned(ctx, setOf(current, other)))
+        EngineStorage.orphaned(ctx, setOf(current, other)).forEach { EngineStorage.clear(ctx, it) }
         EngineStorage.cleanUp(ctx)
         assertFalse(ended.exists())
-        assertTrue(running.isFile && pointer.isFile)
-        assertEquals(listOf(current), EngineStorage.abandoned(ctx, null))
+        assertTrue(running.isFile && saved.isFile && pointer.isFile)
+        assertTrue(EngineStorage.orphaned(ctx, setOf(current, other)).isEmpty())
         EngineStorage.clear(ctx, current)
         EngineStorage.cleanUp(ctx)
         assertFalse(running.exists() || pointer.exists())
-        assertTrue(skipped.isFile && archive.isFile)
+        assertTrue(saved.isFile && skipped.isFile && archive.isFile)
+    }
+
+    @Test
+    fun reopeningRearmsRuntimeWithoutRemovingProfileData() = fixture { ctx, root ->
+        val channel = Channel.C154
+        val profile = Profile(name = "Persistent", env = Environment(channel = channel))
+        val dir = File(root, channel.key).apply { mkdir() }
+        val pin = context.assets.open("engine-sha256.txt").bufferedReader().useLines { lines ->
+            lines.first { it.endsWith("  " + EnginePackage(channel).resource) }.take(64)
+        }
+        File(dir, "ready").writeText(pin)
+        File(dir, "engine.apk").apply { writeText("fixture"); setReadOnly() }
+        File(dir, "lib/${channel.nativeLibrary}").apply {
+            parentFile!!.mkdirs()
+            writeText("fixture")
+            setReadOnly()
+        }
+        val storage = EngineStorage(ctx, channel)
+        val first = storage.intent(ctx, profile)
+        val data = File(root, "data/${profile.storageName}")
+        val cookies = File(data, "${channel.key}/files/Cookies").apply {
+            parentFile!!.mkdirs()
+            writeText("saved login")
+        }
+        val opened = File(data, "opened").apply { writeText("") }
+        val next = storage.intent(ctx, profile)
+        assertEquals(profile.storageName, first.getStringExtra("storage"))
+        assertEquals(first.getStringExtra("storage"), next.getStringExtra("storage"))
+        assertEquals(dir, EngineSession.active(root))
+        assertFalse(opened.exists())
+        assertEquals("saved login", cookies.readText())
+        assertTrue(File(data, "${channel.key}/profile.zip").isFile)
     }
 
     @Test
